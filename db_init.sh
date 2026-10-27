@@ -119,8 +119,28 @@ fi
 echo "  ✓ Tablolar oluşturuldu"
 echo ""
 
+# Set table ownership to DB_USER
+echo "[6/6] Tablo sahipliği '$DB_USER' olarak ayarlanıyor..."
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE projects OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE users OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE project_members OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE coordinator_manager OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE daily_notes OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE daily_statuses OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE attendances OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE todos OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE on_call OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE on_call_team OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE holidays OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE jira_tasks OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE evaluation_periods OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE evaluation_criteria OWNER TO $DB_USER;"
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER TABLE evaluations OWNER TO $DB_USER;"
+echo "  ✓ Tablo sahipliği güncellendi"
+echo ""
+
 # Create default project
-echo "[6/6] Varsayılan proje oluşturuluyor: '$PROJECT_NAME'..."
+echo "[7/7] Varsayılan proje oluşturuluyor: '$PROJECT_NAME'..."
 PROJECT_EXISTS=$(sudo -u postgres psql -tAc "SELECT 1 FROM projects WHERE slug='$PROJECT_SLUG'" "$DB_NAME" 2>/dev/null || echo "0")
 if [ "$PROJECT_EXISTS" != "1" ]; then
     sudo -u postgres psql -d "$DB_NAME" -c "INSERT INTO projects (name, slug, is_active) VALUES ('$PROJECT_NAME', '$PROJECT_SLUG', true);"
