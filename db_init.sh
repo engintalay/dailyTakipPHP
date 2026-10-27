@@ -1,95 +1,139 @@
 #!/bin/bash
 # PostgreSQL Database Init Script for dailyTakip v2
-# This script creates the database, user, and tables
+# Bu script veritabanı, kullanıcı ve tabloları oluşturur
 
-# Configuration
-DB_NAME="dailytakip"
-DB_USER="dailytakip_user"
-DB_PASS="tXlsgawUZZW754Os"
-DB_HOST="127.0.0.1"
-DB_PORT="5432"
+set -e
 
-echo "=== dailyTakip v2 - PostgreSQL Database Init Script ==="
+# Configuration - Değiştirilebilir
+DB_NAME="${DB_NAME:-dailytakip}"
+DB_USER="${DB_USER:-dailytakip_user}"
+DB_PASS="${DB_PASS:-tXlsgawUZZW754Os}"
+DB_HOST="${DB_HOST:-127.0.0.1}"
+DB_PORT="${DB_PORT:-5432}"
+SCHEMA_FILE="${SCHEMA_FILE:-schema_v2.sql}"
+PROJECT_NAME="${PROJECT_NAME:-Kovuşturma}"
+PROJECT_SLUG="${PROJECT_SLUG:-kovusturma}"
+
+echo "================================================"
+echo "  dailyTakip v2 - PostgreSQL Database Init"
+echo "================================================"
 echo ""
 
+# Check if running as root or with sudo
+if [ "$(id -u)" -ne 0 ]; then
+    echo "WARNING: Bu script root veya sudo ile çalıştırılmalı!"
+    echo "         Kullanım: sudo ./db_init.sh"
+    echo ""
+fi
+
 # Check if PostgreSQL is running
-echo "1. Checking PostgreSQL status..."
-if ! pg_isready -h $DB_HOST -p $DB_PORT > /dev/null 2>&1; then
-    echo "ERROR: PostgreSQL is not running!"
-    echo "Please start PostgreSQL with: sudo systemctl start postgresql"
+echo "[1/6] PostgreSQL servis durumu kontrol ediliyor..."
+if ! pg_isready -h "$DB_HOST" -p "$DB_PORT" > /dev/null 2>&1; then
+    echo "  ERROR: PostgreSQL çalışmıyor!"
+    echo "  Çözüm: sudo systemctl start postgresql"
     exit 1
 fi
-echo "   PostgreSQL is running."
+echo "  ✓ PostgreSQL çalışıyor"
+echo ""
+
+# Check if schema file exists
+if [ ! -f "$SCHEMA_FILE" ]; then
+    echo "  ERROR: Şema dosyası bulunamadı: $SCHEMA_FILE"
+    exit 1
+fi
+echo "  ✓ Şema dosyası bulundu: $SCHEMA_FILE"
 echo ""
 
 # Check if database exists
-echo "2. Checking database '$DB_NAME'..."
-DB_EXISTS=$(sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$DB_NAME'" 2>/dev/null)
+echo "[2/6] Veritabanı kontrol ediliyor: '$DB_NAME'..."
+DB_EXISTS=$(sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$DB_NAME'" 2>/dev/null || echo "0")
 if [ "$DB_EXISTS" = "1" ]; then
-    echo "   Database '$DB_NAME' already exists."
-    echo "   WARNING: This script will NOT drop the existing database."
-    echo "   To reset, run: sudo -u postgres dropdb $DB_NAME"
+    echo "  ! Veritabanı '$DB_NAME' zaten mevcut!"
+    echo "  ! Var olan veriler korunacak."
 else
-    echo "   Database '$DB_NAME' does not exist. Creating..."
-    sudo -u postgres createdb $DB_NAME
-    echo "   Database created successfully."
+    echo "  ✓ Veritabanı oluşturuluyor: '$DB_NAME'..."
+    sudo -u postgres createdb "$DB_NAME"
+    echo "  ✓ Veritabanı oluşturuldu"
 fi
 echo ""
 
-# Check if user exists and grant privileges
-echo "3. Checking user '$DB_USER'..."
-USER_EXISTS=$(sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='$DB_USER'" 2>/dev/null)
+# Check if user exists
+echo "[3/6] Kullanıcı kontrol ediliyor: '$DB_USER'..."
+USER_EXISTS=$(sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='$DB_USER'" 2>/dev/null || echo "0")
 if [ "$USER_EXISTS" = "1" ]; then
-    echo "   User '$DB_USER' already exists."
-    echo "   Granting privileges on database '$DB_NAME'..."
-    sudo -u postgres psql -d $DB_NAME -c "GRANT ALL PRIVILEGES ON DATABASE $DB_NAME TO $DB_USER;"
-    sudo -u postgres psql -d $DB_NAME -c "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO $DB_USER;"
-    sudo -u postgres psql -d $DB_NAME -c "GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO $DB_USER;"
-    echo "   Privileges granted."
+    echo "  ✓ Kullanıcı '$DB_USER' zaten mevcut"
+    echo "  ✓ İzinler kontrol ediliyor..."
+    sudo -u postgres psql -d "$DB_NAME" -c "GRANT ALL PRIVILEGES ON DATABASE $DB_NAME TO $DB_USER;" 2>/dev/null || true
+    sudo -u postgres psql -d "$DB_NAME" -c "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO $DB_USER;" 2>/dev/null || true
+    sudo -u postgres psql -d "$DB_NAME" -c "GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO $DB_USER;" 2>/dev/null || true
+    sudo -u postgres psql -d "$DB_NAME" -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO $DB_USER;" 2>/dev/null || true
+    sudo -u postgres psql -d "$DB_NAME" -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO $DB_USER;" 2>/dev/null || true
+    echo "  ✓ İzinler güncellendi"
 else
-    echo "   User '$DB_USER' does not exist. Creating..."
-    sudo -u postgres createuser -P $DB_USER
-    if [ $? -ne 0 ]; then
-        echo "   ERROR: Failed to create user!"
-        exit 1
-    fi
-    echo "   User created successfully."
+    echo "  ✓ Kullanıcı oluşturuluyor: '$DB_USER'..."
+    sudo -u postgres createuser "$DB_USER" 2>/dev/null || echo "  ! Kullanıcı zaten mevcut"
+    echo "  ✓ Şifre ayarlanıyor..."
+    sudo -u postgres psql -d "$DB_NAME" -c "ALTER USER $DB_USER WITH PASSWORD '$DB_PASS';" 2>/dev/null || true
+    echo "  ✓ Kullanıcı oluşturuldu"
 fi
 echo ""
 
-# Set owner of database
-echo "4. Setting database owner..."
-sudo -u postgres psql -d $DB_NAME -c "ALTER DATABASE $DB_NAME OWNER TO $DB_USER;"
-echo "   Database owner set to '$DB_USER'."
+# Set database ownership
+echo "[4/6] Veritabanı sahipliği ayarlanıyor..."
+sudo -u postgres psql -d "$DB_NAME" -c "ALTER DATABASE $DB_NAME OWNER TO $DB_USER;"
+echo "  ✓ Sahiplik '$DB_USER' olarak ayarlandı"
 echo ""
 
 # Run schema script
-echo "5. Creating tables and indexes..."
-echo "   Loading schema from schema_v2.sql..."
-sudo -u postgres psql -d $DB_NAME -f schema_v2.sql
+echo "[5/6] Tablolar oluşturuluyor..."
+echo "  ✓ Şema dosyası çalıştırılıyor: $SCHEMA_FILE..."
+sudo -u postgres psql -d "$DB_NAME" -f "$SCHEMA_FILE" > /tmp/db_init_output.log 2>&1
 
 if [ $? -ne 0 ]; then
-    echo "   ERROR: Failed to create tables!"
-    echo "   Check for existing tables and drop them manually if needed."
+    echo "  ERROR: Tablo oluşturma başarısız!"
+    echo "  Detaylar: /tmp/db_init_output.log"
+    cat /tmp/db_init_output.log
     exit 1
 fi
-echo "   Tables and indexes created successfully."
+echo "  ✓ Tablolar oluşturuldu"
+echo ""
+
+# Create default project
+echo "[6/6] Varsayılan proje oluşturuluyor: '$PROJECT_NAME'..."
+PROJECT_EXISTS=$(sudo -u postgres psql -tAc "SELECT 1 FROM projects WHERE slug='$PROJECT_SLUG'" "$DB_NAME" 2>/dev/null || echo "0")
+if [ "$PROJECT_EXISTS" != "1" ]; then
+    sudo -u postgres psql -d "$DB_NAME" -c "INSERT INTO projects (name, slug, is_active) VALUES ('$PROJECT_NAME', '$PROJECT_SLUG', true);"
+    echo "  ✓ Proje oluşturuldu: $PROJECT_NAME (slug: $PROJECT_SLUG)"
+else
+    echo "  ! Proje zaten mevcut: $PROJECT_NAME"
+fi
 echo ""
 
 # Verify connection
-echo "6. Verifying connection..."
-PGPASSWORD=$DB_PASS psql -h $DB_HOST -p $DB_PORT -U $DB_USER -d $DB_NAME -c "SELECT version();"
+echo "================================================"
+echo "  Bağlantı Testi"
+echo "================================================"
+PGPASSWORD="$DB_PASS" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -c "\dt" > /tmp/db_tables.log 2>&1
+
 if [ $? -ne 0 ]; then
-    echo "   WARNING: Connection verification failed!"
+    echo "  WARNING: Bağlantı testinde hata!"
+    cat /tmp/db_tables.log
 else
-    echo "   Connection successful!"
+    echo "  ✓ Bağlantı başarılı!"
+    echo ""
+    echo "  Oluşturulan tablolar:"
+    cat /tmp/db_tables.log | grep -E "^(daily|projects|users|project|coordinator|todos|on_call|holidays|jira|evaluation)" | head -20
 fi
 echo ""
 
-echo "=== Database initialization completed! ==="
+# Success message
+echo "================================================"
+echo "  ✓ Veritabanı hazırlığı tamamlandı!"
+echo "================================================"
 echo ""
-echo "Next steps:"
-echo "1. Update config.php with PostgreSQL settings:"
+echo "Sonraki adımlar:"
+echo ""
+echo "1. config.php dosyasını PostgreSQL için güncelle:"
 echo "   define('DB_TYPE', 'pgsql');"
 echo "   define('DB_HOST', '$DB_HOST');"
 echo "   define('DB_PORT', '$DB_PORT');"
@@ -97,8 +141,17 @@ echo "   define('DB_NAME', '$DB_NAME');"
 echo "   define('DB_USER', '$DB_USER');"
 echo "   define('DB_PASS', '$DB_PASS');"
 echo ""
-echo "2. Update includes/db.php to use PDO layer:"
-echo "   - Comment out existing JSON-based functions"
-echo "   - Include db_pdo.php instead"
+echo "2. includes/db.php dosyasını güncelle (PDO wrapper kullan):"
+echo "   // Eski JSON fonksiyonlarını yedekle"
+echo "   // include 'includes/db.php';"
+echo "   // Yeni PDO wrapper'ı ekle"
+echo "   include 'includes/db_pdo.php';"
+echo "   db_pdo_init();"
 echo ""
-echo "3. Run migration script to import existing data from JSON files"
+echo "3. Migration scripti ile mevcut JSON verilerini aktar:"
+echo "   php migrate_to_postgres.php"
+echo ""
+echo "================================================"
+
+# Cleanup
+rm -f /tmp/db_init_output.log /tmp/db_tables.log
