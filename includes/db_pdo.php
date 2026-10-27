@@ -1,0 +1,1398 @@
+<?php
+/**
+ * PDO Database Layer for dailyTakip v2
+ * MySQL/PostgreSQL compatible
+ * Maintains backward compatibility with existing db.php function signatures
+ * 
+ * Migration strategy:
+ * - New functions prefixed with db_pdo_ (internal use)
+ * - Original functions remain for JSON fallback during migration
+ * - Project_id added to all tables for multi-project support
+ */
+
+// Database configuration
+define('DB_HOST', '127.0.0.1');
+define('DB_PORT', 5432);
+define('DB_NAME', 'dailytakip');
+define('DB_USER', 'dailytakip_user');
+define('DB_PASS', 'tXlsgawUZZW754Os');
+define('DB_TYPE', 'pgsql'); // 'pgsql' or 'mysql'
+
+// PDO connection instance
+$_pdo_instance = null;
+
+/**
+ * Get PDO connection instance
+ */
+function db_pdo_connect() {
+    global $_pdo_instance;
+    
+    if ($_pdo_instance !== null) {
+        return $_pdo_instance;
+    }
+    
+    try {
+        if (DB_TYPE == 'pgsql') {
+            $dsn = "pgsql:host=" . DB_HOST . ";port=" . DB_PORT . ";dbname=" . DB_NAME;
+            $_pdo_instance = new PDO($dsn, DB_USER, DB_PASS);
+        } else {
+            $dsn = "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";dbname=" . DB_NAME . ";charset=utf8mb4";
+            $_pdo_instance = new PDO($dsn, DB_USER, DB_PASS);
+        }
+        
+        $_pdo_instance->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $_pdo_instance->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        
+        return $_pdo_instance;
+    } catch (PDOException $e) {
+        error_log("Database connection failed: " . $e->getMessage());
+        throw new Exception("Database connection failed: " . $e->getMessage());
+    }
+}
+
+/**
+ * Execute a query and return results
+ */
+function db_pdo_query($sql, $params = array()) {
+    $pdo = db_pdo_connect();
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return $stmt;
+}
+
+/**
+ * Fetch single row
+ */
+function db_pdo_fetch($sql, $params = array()) {
+    $stmt = db_pdo_query($sql, $params);
+    return $stmt->fetch();
+}
+
+/**
+ * Fetch all rows
+ */
+function db_pdo_fetchAll($sql, $params = array()) {
+    $stmt = db_pdo_query($sql, $params);
+    return $stmt->fetchAll();
+}
+
+/**
+ * Insert and return last insert ID
+ */
+function db_pdo_insert($sql, $params = array()) {
+    $pdo = db_pdo_connect();
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return $pdo->lastInsertId();
+}
+
+/**
+ * Get current project ID from session
+ * Defaults to project_id 1 for single-project setups
+ */
+function db_pdo_get_project_id() {
+    if (isset($_SESSION['project_id'])) {
+        return (int)$_SESSION['project_id'];
+    }
+    // Default to first project for backward compatibility
+    return 1;
+}
+
+/**
+ * Get accessible project IDs for current user
+ */
+function db_pdo_get_accessible_projects($userId) {
+    $sql = "
+        SELECT DISTINCT p.id, p.name, p.slug
+        FROM projects p
+        LEFT JOIN project_members pm ON p.id = pm.project_id
+        WHERE pm.user_id = :user_id
+        ORDER BY p.name
+    ";
+    $projects = db_pdo_fetchAll($sql, array('user_id' => $userId));
+    return $projects;
+}
+
+/**
+ * Get project by slug
+ */
+function db_pdo_get_project_by_slug($slug) {
+    $sql = "SELECT * FROM projects WHERE slug = :slug AND is_active = true";
+    return db_pdo_fetch($sql, array('slug' => $slug));
+}
+
+/**
+ * Get project by ID
+ */
+function db_pdo_get_project($id) {
+    $sql = "SELECT * FROM projects WHERE id = :id";
+    return db_pdo_fetch($sql, array('id' => $id));
+}
+
+/**
+ * Get all active projects
+ */
+function db_pdo_get_all_projects() {
+    $sql = "SELECT * FROM projects WHERE is_active = true ORDER BY name";
+    return db_pdo_fetchAll($sql);
+}
+
+/**
+ * Create project
+ */
+function db_pdo_create_project($name, $slug) {
+    $sql = "INSERT INTO projects (name, slug) VALUES (:name, :slug) RETURNING id";
+    return db_pdo_insert($sql, array('name' => $name, 'slug' => $slug));
+}
+
+/**
+ * Update project
+ */
+function db_pdo_update_project($id, $data) {
+    $sets = array();
+    $params = array('id' => $id);
+    
+    if (isset($data['name'])) {
+        $sets[] = "name = :name";
+        $params['name'] = $data['name'];
+    }
+    if (isset($data['slug'])) {
+        $sets[] = "slug = :slug";
+        $params['slug'] = $data['slug'];
+    }
+    if (isset($data['is_active'])) {
+        $sets[] = "is_active = :is_active";
+        $params['is_active'] = $data['is_active'] ? 1 : 0;
+    }
+    
+    if (empty($sets)) {
+        return db_pdo_get_project($id);
+    }
+    
+    $sql = "UPDATE projects SET " . implode(', ', $sets) . " WHERE id = :id";
+    db_pdo_query($sql, $params);
+    return db_pdo_get_project($id);
+}
+
+/**
+ * Delete project
+ */
+function db_pdo_delete_project($id) {
+    $sql = "DELETE FROM projects WHERE id = :id";
+    db_pdo_query($sql, array('id' => $id));
+    return true;
+}
+
+/**
+ * ==================== USER FUNCTIONS ====================
+ */
+
+/**
+ * Get user by ID
+ */
+function db_pdo_get_user_by_id($id) {
+    $sql = "SELECT * FROM users WHERE id = :id";
+    $user = db_pdo_fetch($sql, array('id' => $id));
+    return $user ? db_pdo_normalize_user($user) : null;
+}
+
+/**
+ * Get user by email
+ */
+function db_pdo_get_user_by_email($email) {
+    $sql = "SELECT * FROM users WHERE email = :email";
+    $user = db_pdo_fetch($sql, array('email' => $email));
+    return $user ? db_pdo_normalize_user($user) : null;
+}
+
+/**
+ * Get all active users
+ */
+function db_pdo_get_all_users($activeOnly = true) {
+    $sql = "SELECT * FROM users";
+    if ($activeOnly) {
+        $sql .= " WHERE is_active = true";
+    }
+    $sql .= " ORDER BY name";
+    
+    $users = db_pdo_fetchAll($sql);
+    foreach ($users as &$user) {
+        $user = db_pdo_normalize_user($user);
+    }
+    return $users;
+}
+
+/**
+ * Normalize user data (convert boolean strings to actual booleans)
+ */
+function db_pdo_normalize_user($user) {
+    if (isset($user['is_active'])) {
+        $user['is_active'] = (bool)$user['is_active'];
+    }
+    if (isset($user['global_role'])) {
+        $user['role'] = $user['global_role'];
+    }
+    return $user;
+}
+
+/**
+ * Create user
+ */
+function db_pdo_create_user($id, $name, $email, $passwordHash, $globalRole = null) {
+    $sql = "
+        INSERT INTO users (id, name, email, password_hash, global_role, is_active)
+        VALUES (:id, :name, :email, :password_hash, :global_role, true)
+        RETURNING *
+    ";
+    return db_pdo_fetch($sql, array(
+        'id' => $id,
+        'name' => $name,
+        'email' => $email,
+        'password_hash' => $passwordHash,
+        'global_role' => $globalRole
+    ));
+}
+
+/**
+ * Update user
+ */
+function db_pdo_update_user($id, $data) {
+    $sets = array();
+    $params = array('id' => $id);
+    
+    if (isset($data['name'])) {
+        $sets[] = "name = :name";
+        $params['name'] = $data['name'];
+    }
+    if (isset($data['email'])) {
+        $sets[] = "email = :email";
+        $params['email'] = $data['email'];
+    }
+    if (isset($data['role'])) {
+        $sets[] = "global_role = :role";
+        $params['role'] = $data['role'];
+    }
+    if (isset($data['is_active'])) {
+        $sets[] = "is_active = :is_active";
+        $params['is_active'] = $data['is_active'] ? 1 : 0;
+    }
+    if (isset($data['password']) && !empty($data['password'])) {
+        $sets[] = "password_hash = :password_hash";
+        $params['password_hash'] = password_hash($data['password'], PASSWORD_BCRYPT, array('cost' => 12));
+    }
+    
+    if (empty($sets)) {
+        return db_pdo_get_user_by_id($id);
+    }
+    
+    $sql = "UPDATE users SET " . implode(', ', $sets) . " WHERE id = :id RETURNING *";
+    return db_pdo_fetch($sql, $params);
+}
+
+/**
+ * Delete user
+ */
+function db_pdo_delete_user($id) {
+    $sql = "DELETE FROM users WHERE id = :id";
+    db_pdo_query($sql, array('id' => $id));
+    return true;
+}
+
+/**
+ * ==================== DAILY NOTES FUNCTIONS ====================
+ */
+
+function db_pdo_get_daily_notes($filters = array()) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "
+        SELECT dn.*, u.name, u.email
+        FROM daily_notes dn
+        JOIN users u ON dn.user_id = u.id
+        WHERE dn.project_id = :project_id
+    ";
+    $params = array('project_id' => $project_id);
+    
+    if (!empty($filters['user_id'])) {
+        $sql .= " AND dn.user_id = :user_id";
+        $params['user_id'] = $filters['user_id'];
+    }
+    if (!empty($filters['search'])) {
+        $sql .= " AND LOWER(dn.content) LIKE LOWER(:search)";
+        $params['search'] = '%' . $filters['search'] . '%';
+    }
+    if (!empty($filters['tag'])) {
+        $sql .= " AND LOWER(dn.tags) LIKE LOWER(:tag)";
+        $params['tag'] = '%' . $filters['tag'] . '%';
+    }
+    if (!empty($filters['start_date'])) {
+        $sql .= " AND dn.date >= :start_date";
+        $params['start_date'] = $filters['start_date'];
+    }
+    if (!empty($filters['end_date'])) {
+        $sql .= " AND dn.date <= :end_date";
+        $params['end_date'] = $filters['end_date'];
+    }
+    
+    $sql .= " ORDER BY dn.date DESC, dn.created_at DESC";
+    
+    $notes = db_pdo_fetchAll($sql, $params);
+    
+    if (!empty($filters['limit'])) {
+        $notes = array_slice($notes, 0, (int)$filters['limit']);
+    }
+    if (!empty($filters['offset'])) {
+        $notes = array_slice($notes, (int)$filters['offset']);
+    }
+    
+    return $notes;
+}
+
+function db_pdo_get_daily_note_by_id($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "SELECT * FROM daily_notes WHERE id = :id AND project_id = :project_id";
+    $note = db_pdo_fetch($sql, array('id' => $id, 'project_id' => $project_id));
+    return $note;
+}
+
+function db_pdo_create_daily_note($id, $userId, $date, $content, $tags = '', $jiraLink = '', $files = '[]') {
+    $project_id = db_pdo_get_project_id();
+    $sql = "
+        INSERT INTO daily_notes (id, project_id, user_id, date, content, tags, jira_link, files)
+        VALUES (:id, :project_id, :user_id, :date, :content, :tags, :jira_link, :files)
+        RETURNING *
+    ";
+    return db_pdo_insert($sql, array(
+        'id' => $id,
+        'project_id' => $project_id,
+        'user_id' => $userId,
+        'date' => $date,
+        'content' => $content,
+        'tags' => $tags,
+        'jira_link' => $jiraLink,
+        'files' => $files
+    ));
+}
+
+function db_pdo_update_daily_note($id, $data) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sets = array();
+    $params = array('id' => $id, 'project_id' => $project_id);
+    
+    if (isset($data['date'])) {
+        $sets[] = "date = :date";
+        $params['date'] = $data['date'];
+    }
+    if (isset($data['content'])) {
+        $sets[] = "content = :content";
+        $params['content'] = $data['content'];
+    }
+    if (isset($data['tags'])) {
+        $sets[] = "tags = :tags";
+        $params['tags'] = $data['tags'];
+    }
+    if (isset($data['jira_link'])) {
+        $sets[] = "jira_link = :jira_link";
+        $params['jira_link'] = $data['jira_link'];
+    }
+    if (isset($data['files'])) {
+        $sets[] = "files = :files";
+        $params['files'] = $data['files'];
+    }
+    
+    if (empty($sets)) {
+        return db_pdo_get_daily_note_by_id($id);
+    }
+    
+    $sql = "UPDATE daily_notes SET " . implode(', ', $sets) . " WHERE id = :id AND project_id = :project_id RETURNING *";
+    return db_pdo_fetch($sql, $params);
+}
+
+function db_pdo_delete_daily_note($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "DELETE FROM daily_notes WHERE id = :id AND project_id = :project_id";
+    db_pdo_query($sql, array('id' => $id, 'project_id' => $project_id));
+    return true;
+}
+
+/**
+ * ==================== DAILY STATUSES FUNCTIONS ====================
+ */
+
+function db_pdo_get_daily_statuses($filters = array()) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "
+        SELECT ds.*, u.name, u.email
+        FROM daily_statuses ds
+        JOIN users u ON ds.user_id = u.id
+        WHERE ds.project_id = :project_id
+    ";
+    $params = array('project_id' => $project_id);
+    
+    if (!empty($filters['user_id'])) {
+        $sql .= " AND ds.user_id = :user_id";
+        $params['user_id'] = $filters['user_id'];
+    }
+    if (!empty($filters['date'])) {
+        $sql .= " AND ds.date = :date";
+        $params['date'] = $filters['date'];
+    }
+    if (!empty($filters['start_date'])) {
+        $sql .= " AND ds.date >= :start_date";
+        $params['start_date'] = $filters['start_date'];
+    }
+    if (!empty($filters['end_date'])) {
+        $sql .= " AND ds.date <= :end_date";
+        $params['end_date'] = $filters['end_date'];
+    }
+    
+    $sql .= " ORDER BY ds.date DESC";
+    
+    $statuses = db_pdo_fetchAll($sql, $params);
+    
+    if (!empty($filters['limit'])) {
+        $statuses = array_slice($statuses, 0, (int)$filters['limit']);
+    }
+    
+    return $statuses;
+}
+
+function db_pdo_get_daily_status_by_user_and_date($userId, $date) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "SELECT * FROM daily_statuses WHERE user_id = :user_id AND date = :date AND project_id = :project_id";
+    return db_pdo_fetch($sql, array('user_id' => $userId, 'date' => $date, 'project_id' => $project_id));
+}
+
+function db_pdo_set_daily_status($userId, $date, $type, $note = '') {
+    $project_id = db_pdo_get_project_id();
+    
+    // Check if exists
+    $existing = db_pdo_get_daily_status_by_user_and_date($userId, $date);
+    
+    if ($existing) {
+        $sql = "
+            UPDATE daily_statuses SET type = :type, note = :note
+            WHERE user_id = :user_id AND date = :date AND project_id = :project_id
+            RETURNING *
+        ";
+        return db_pdo_fetch($sql, array(
+            'type' => $type,
+            'note' => $note,
+            'user_id' => $userId,
+            'date' => $date,
+            'project_id' => $project_id
+        ));
+    } else {
+        $sql = "
+            INSERT INTO daily_statuses (user_id, date, type, note, project_id)
+            VALUES (:user_id, :date, :type, :note, :project_id)
+            RETURNING *
+        ";
+        return db_pdo_insert($sql, array(
+            'user_id' => $userId,
+            'date' => $date,
+            'type' => $type,
+            'note' => $note,
+            'project_id' => $project_id
+        ));
+    }
+}
+
+function db_pdo_delete_daily_status($userId, $date) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "DELETE FROM daily_statuses WHERE user_id = :user_id AND date = :date AND project_id = :project_id";
+    db_pdo_query($sql, array('user_id' => $userId, 'date' => $date, 'project_id' => $project_id));
+    return true;
+}
+
+/**
+ * ==================== ATTENDANCES FUNCTIONS ====================
+ */
+
+function db_pdo_get_attendances($filters = array()) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "
+        SELECT a.*, u.name, u.email
+        FROM attendances a
+        JOIN users u ON a.user_id = u.id
+        WHERE a.project_id = :project_id
+    ";
+    $params = array('project_id' => $project_id);
+    
+    if (!empty($filters['user_id'])) {
+        $sql .= " AND a.user_id = :user_id";
+        $params['user_id'] = $filters['user_id'];
+    }
+    if (!empty($filters['start_date'])) {
+        $sql .= " AND a.date >= :start_date";
+        $params['start_date'] = $filters['start_date'];
+    }
+    if (!empty($filters['end_date'])) {
+        $sql .= " AND a.date <= :end_date";
+        $params['end_date'] = $filters['end_date'];
+    }
+    
+    $sql .= " ORDER BY a.date DESC, a.user_id";
+    
+    return db_pdo_fetchAll($sql, $params);
+}
+
+function db_pdo_get_attendance_by_user_and_date($userId, $date) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "SELECT * FROM attendances WHERE user_id = :user_id AND date = :date AND project_id = :project_id";
+    return db_pdo_fetch($sql, array('user_id' => $userId, 'date' => $date, 'project_id' => $project_id));
+}
+
+function db_pdo_set_attendance($userId, $date, $present = true, $note = '') {
+    $project_id = db_pdo_get_project_id();
+    
+    $existing = db_pdo_get_attendance_by_user_and_date($userId, $date);
+    
+    if ($existing) {
+        $sql = "
+            UPDATE attendances SET present = :present, note = :note
+            WHERE user_id = :user_id AND date = :date AND project_id = :project_id
+            RETURNING *
+        ";
+        return db_pdo_fetch($sql, array(
+            'present' => $present ? 1 : 0,
+            'note' => $note,
+            'user_id' => $userId,
+            'date' => $date,
+            'project_id' => $project_id
+        ));
+    } else {
+        $sql = "
+            INSERT INTO attendances (user_id, date, present, note, project_id)
+            VALUES (:user_id, :date, :present, :note, :project_id)
+            RETURNING *
+        ";
+        return db_pdo_insert($sql, array(
+            'user_id' => $userId,
+            'date' => $date,
+            'present' => $present ? 1 : 0,
+            'note' => $note,
+            'project_id' => $project_id
+        ));
+    }
+}
+
+/**
+ * ==================== TODOS FUNCTIONS ====================
+ */
+
+function db_pdo_get_todos($filters = array()) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "
+        SELECT t.*, 
+               uc.name as creator_name, 
+               ua.name as assignee_name
+        FROM todos t
+        JOIN users uc ON t.creator_id = uc.id
+        JOIN users ua ON t.assigned_to = ua.id
+        WHERE t.project_id = :project_id
+    ";
+    $params = array('project_id' => $project_id);
+    
+    if (!empty($filters['assigned_to'])) {
+        $sql .= " AND t.assigned_to = :assigned_to";
+        $params['assigned_to'] = $filters['assigned_to'];
+    }
+    if (!empty($filters['creator_id'])) {
+        $sql .= " AND t.creator_id = :creator_id";
+        $params['creator_id'] = $filters['creator_id'];
+    }
+    if (!empty($filters['parent_id'])) {
+        $sql .= " AND t.parent_id = :parent_id";
+        $params['parent_id'] = $filters['parent_id'];
+    }
+    if (!empty($filters['status'])) {
+        $sql .= " AND t.status = :status";
+        $params['status'] = $filters['status'];
+    }
+    if (empty($filters['include_done'])) {
+        $sql .= " AND t.status != 'COMPLETED'";
+    }
+    
+    $sql .= " ORDER BY 
+        CASE t.status WHEN 'COMPLETED' THEN 1 ELSE 0 END,
+        t.created_at DESC
+    ";
+    
+    return db_pdo_fetchAll($sql, $params);
+}
+
+function db_pdo_get_todo_by_id($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "SELECT * FROM todos WHERE id = :id AND project_id = :project_id";
+    return db_pdo_fetch($sql, array('id' => $id, 'project_id' => $project_id));
+}
+
+function db_pdo_create_todo($id, $creatorId, $title, $description = '', $assignedTo = '', $dueDate = '', $priority = 'NORMAL', $parentId = '') {
+    $project_id = db_pdo_get_project_id();
+    $assignedTo = $assignedTo ? $assignedTo : $creatorId;
+    
+    $sql = "
+        INSERT INTO todos (
+            id, project_id, parent_id, title, description, 
+            creator_id, assigned_to, status, priority, due_date
+        ) VALUES (
+            :id, :project_id, :parent_id, :title, :description,
+            :creator_id, :assigned_to, 'TODO', :priority, :due_date
+        ) RETURNING *
+    ";
+    
+    return db_pdo_insert($sql, array(
+        'id' => $id,
+        'project_id' => $project_id,
+        'parent_id' => $parentId,
+        'title' => $title,
+        'description' => $description,
+        'creator_id' => $creatorId,
+        'assigned_to' => $assignedTo,
+        'priority' => in_array($priority, array('LOW', 'NORMAL', 'HIGH')) ? $priority : 'NORMAL',
+        'due_date' => $dueDate
+    ));
+}
+
+function db_pdo_update_todo($id, $data) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sets = array();
+    $params = array('id' => $id, 'project_id' => $project_id);
+    
+    foreach (array('title', 'description', 'assigned_to', 'due_date', 'priority', 'parent_id') as $field) {
+        if (isset($data[$field])) {
+            $sets[] = "$field = :$field";
+            $params[$field] = $data[$field];
+        }
+    }
+    
+    if (isset($data['status'])) {
+        $sets[] = "status = :status";
+        $params['status'] = $data['status'];
+        if ($data['status'] === 'COMPLETED') {
+            $sets[] = "completed_at = NOW()";
+        }
+    }
+    
+    $sets[] = "updated_at = NOW()";
+    
+    if (empty($sets)) {
+        return db_pdo_get_todo_by_id($id);
+    }
+    
+    $sql = "UPDATE todos SET " . implode(', ', $sets) . " WHERE id = :id AND project_id = :project_id RETURNING *";
+    return db_pdo_fetch($sql, $params);
+}
+
+function db_pdo_delete_todo($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "DELETE FROM todos WHERE id = :id AND project_id = :project_id";
+    db_pdo_query($sql, array('id' => $id, 'project_id' => $project_id));
+    return true;
+}
+
+/**
+ * ==================== ON-CALL FUNCTIONS ====================
+ */
+
+function db_pdo_get_on_call_team() {
+    $project_id = db_pdo_get_project_id();
+    $sql = "
+        SELECT u.*
+        FROM on_call_team o
+        JOIN users u ON o.user_id = u.id
+        WHERE o.project_id = :project_id
+        ORDER BY u.name
+    ";
+    return db_pdo_fetchAll($sql, array('project_id' => $project_id));
+}
+
+function db_pdo_set_on_call_team($teamUserIds) {
+    $project_id = db_pdo_get_project_id();
+    
+    // Clear existing
+    $sql = "DELETE FROM on_call_team WHERE project_id = :project_id";
+    db_pdo_query($sql, array('project_id' => $project_id));
+    
+    // Insert new
+    foreach ($teamUserIds as $userId) {
+        $sql = "INSERT INTO on_call_team (project_id, user_id) VALUES (:project_id, :user_id)";
+        db_pdo_query($sql, array('project_id' => $project_id, 'user_id' => $userId));
+    }
+    
+    return true;
+}
+
+function db_pdo_get_on_call_assignments_for_month($year, $month) {
+    $project_id = db_pdo_get_project_id();
+    $prefix = sprintf('%s-%02d-', $year, $month);
+    
+    $sql = "
+        SELECT oc.*, u.name, u.email
+        FROM on_call oc
+        JOIN users u ON oc.user_id = u.id
+        WHERE oc.project_id = :project_id
+        AND oc.date::text LIKE :prefix
+        ORDER BY oc.date
+    ";
+    return db_pdo_fetchAll($sql, array('project_id' => $project_id, 'prefix' => $prefix . '%'));
+}
+
+function db_pdo_get_on_call_assignments_for_range($startDate, $endDate) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "
+        SELECT oc.*, u.name, u.email
+        FROM on_call oc
+        JOIN users u ON oc.user_id = u.id
+        WHERE oc.project_id = :project_id
+        AND oc.date >= :start_date
+        AND oc.date <= :end_date
+        ORDER BY oc.date
+    ";
+    return db_pdo_fetchAll($sql, array(
+        'project_id' => $project_id,
+        'start_date' => $startDate,
+        'end_date' => $endDate
+    ));
+}
+
+function db_pdo_get_on_call_assignment($date) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "SELECT * FROM on_call WHERE date = :date AND project_id = :project_id";
+    return db_pdo_fetch($sql, array('date' => $date, 'project_id' => $project_id));
+}
+
+function db_pdo_set_on_call_assignment($date, $userId) {
+    $project_id = db_pdo_get_project_id();
+    
+    // Check if exists
+    $existing = db_pdo_get_on_call_assignment($date);
+    
+    if ($existing) {
+        $sql = "UPDATE on_call SET user_id = :user_id WHERE date = :date AND project_id = :project_id RETURNING *";
+        return db_pdo_fetch($sql, array('user_id' => $userId, 'date' => $date, 'project_id' => $project_id));
+    } else {
+        $sql = "INSERT INTO on_call (date, user_id, project_id) VALUES (:date, :user_id, :project_id) RETURNING *";
+        return db_pdo_insert($sql, array('date' => $date, 'user_id' => $userId, 'project_id' => $project_id));
+    }
+}
+
+function db_pdo_remove_on_call_assignment($date) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "DELETE FROM on_call WHERE date = :date AND project_id = :project_id";
+    db_pdo_query($sql, array('date' => $date, 'project_id' => $project_id));
+    return true;
+}
+
+/**
+ * ==================== HOLIDAYS FUNCTIONS ====================
+ */
+
+function db_pdo_get_holidays() {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "SELECT * FROM holidays WHERE (project_id = :project_id OR project_id IS NULL) ORDER BY date";
+    return db_pdo_fetchAll($sql, array('project_id' => $project_id));
+}
+
+function db_pdo_get_holiday($date) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "SELECT * FROM holidays WHERE date = :date AND (project_id = :project_id OR project_id IS NULL)";
+    return db_pdo_fetch($sql, array('date' => $date, 'project_id' => $project_id));
+}
+
+function db_pdo_save_holiday($date, $name, $isGlobal = false) {
+    if ($isGlobal) {
+        $project_id = null;
+    } else {
+        $project_id = db_pdo_get_project_id();
+    }
+    
+    // Check if exists
+    $existing = db_pdo_get_holiday($date);
+    
+    if ($existing) {
+        $sql = "UPDATE holidays SET name = :name, is_global = :is_global WHERE date = :date AND project_id = :project_id RETURNING *";
+        return db_pdo_fetch($sql, array('name' => $name, 'is_global' => $isGlobal, 'date' => $date, 'project_id' => $project_id));
+    } else {
+        $sql = "INSERT INTO holidays (date, name, project_id, is_global) VALUES (:date, :name, :project_id, :is_global) RETURNING *";
+        return db_pdo_insert($sql, array('date' => $date, 'name' => $name, 'project_id' => $project_id, 'is_global' => $isGlobal));
+    }
+}
+
+function db_pdo_delete_holiday($date) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "DELETE FROM holidays WHERE date = :date AND project_id = :project_id";
+    db_pdo_query($sql, array('date' => $date, 'project_id' => $project_id));
+    return true;
+}
+
+/**
+ * ==================== JIRA TASKS FUNCTIONS ====================
+ */
+
+function db_pdo_get_jira_tasks($filters = array()) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "
+        SELECT j.*, u.name as assigned_name
+        FROM jira_tasks j
+        LEFT JOIN users u ON j.assigned_to = u.id
+        WHERE j.project_id = :project_id
+    ";
+    $params = array('project_id' => $project_id);
+    
+    if (!empty($filters['search'])) {
+        $sql .= " AND (LOWER(j.title) LIKE LOWER(:search) OR LOWER(j.jira_link) LIKE LOWER(:search))";
+        $params['search'] = '%' . $filters['search'] . '%';
+    }
+    if (!empty($filters['priority'])) {
+        $sql .= " AND j.priority = :priority";
+        $params['priority'] = $filters['priority'];
+    }
+    if (!empty($filters['status'])) {
+        $sql .= " AND j.status = :status";
+        $params['status'] = $filters['status'];
+    }
+    if (isset($filters['assigned_empty']) && $filters['assigned_empty']) {
+        $sql .= " AND (j.assigned_to IS NULL OR j.assigned_to = '')";
+    }
+    if (isset($filters['assigned_not_empty']) && $filters['assigned_not_empty']) {
+        $sql .= " AND j.assigned_to IS NOT NULL AND j.assigned_to != ''";
+    }
+    
+    $sql .= " ORDER BY 
+        CASE j.priority WHEN 'HIGH' THEN 0 WHEN 'NORMAL' THEN 1 WHEN 'LOW' THEN 2 END,
+        j.created_at DESC
+    ";
+    
+    return db_pdo_fetchAll($sql, $params);
+}
+
+function db_pdo_get_jira_task_by_id($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "SELECT * FROM jira_tasks WHERE id = :id AND project_id = :project_id";
+    return db_pdo_fetch($sql, array('id' => $id, 'project_id' => $project_id));
+}
+
+function db_pdo_save_jira_task($data) {
+    $project_id = db_pdo_get_project_id();
+    $id = $data['id'];
+    
+    $sets = array('project_id = :project_id');
+    $params = array('id' => $id, 'project_id' => $project_id);
+    
+    foreach (array('jira_link', 'title', 'priority', 'assigned_to', 'status') as $field) {
+        if (isset($data[$field])) {
+            $sets[] = "$field = :$field";
+            $params[$field] = $data[$field];
+        }
+    }
+    if (isset($data['assigned_at'])) {
+        $sets[] = "assigned_at = :assigned_at";
+        $params['assigned_at'] = $data['assigned_at'];
+    }
+    
+    $sql = "UPDATE jira_tasks SET " . implode(', ', $sets) . " WHERE id = :id RETURNING *";
+    $result = db_pdo_fetch($sql, $params);
+    
+    if (!$result) {
+        // Insert new
+        $sql = "
+            INSERT INTO jira_tasks (id, project_id, jira_link, title, priority, assigned_to, status, created_by)
+            VALUES (:id, :project_id, :jira_link, :title, :priority, :assigned_to, :status, :created_by)
+            RETURNING *
+        ";
+        $params['created_by'] = $data['created_by'];
+        return db_pdo_insert($sql, $params);
+    }
+    
+    return $result;
+}
+
+function db_pdo_delete_jira_task($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "DELETE FROM jira_tasks WHERE id = :id AND project_id = :project_id";
+    db_pdo_query($sql, array('id' => $id, 'project_id' => $project_id));
+    return true;
+}
+
+/**
+ * ==================== EVALUATION PERIODS FUNCTIONS ====================
+ */
+
+function db_pdo_get_evaluation_periods() {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "SELECT * FROM evaluation_periods WHERE project_id = :project_id ORDER BY start_date DESC";
+    return db_pdo_fetchAll($sql, array('project_id' => $project_id));
+}
+
+function db_pdo_get_evaluation_period_by_id($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "SELECT * FROM evaluation_periods WHERE id = :id AND project_id = :project_id";
+    return db_pdo_fetch($sql, array('id' => $id, 'project_id' => $project_id));
+}
+
+function db_pdo_create_evaluation_period($id, $name, $startDate, $endDate) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "
+        INSERT INTO evaluation_periods (id, project_id, name, start_date, end_date)
+        VALUES (:id, :project_id, :name, :start_date, :end_date)
+        RETURNING *
+    ";
+    return db_pdo_insert($sql, array(
+        'id' => $id,
+        'project_id' => $project_id,
+        'name' => $name,
+        'start_date' => $startDate,
+        'end_date' => $endDate
+    ));
+}
+
+function db_pdo_update_evaluation_period($id, $data) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sets = array();
+    $params = array('id' => $id, 'project_id' => $project_id);
+    
+    if (isset($data['name'])) {
+        $sets[] = "name = :name";
+        $params['name'] = $data['name'];
+    }
+    if (isset($data['start_date'])) {
+        $sets[] = "start_date = :start_date";
+        $params['start_date'] = $data['start_date'];
+    }
+    if (isset($data['end_date'])) {
+        $sets[] = "end_date = :end_date";
+        $params['end_date'] = $data['end_date'];
+    }
+    
+    if (empty($sets)) {
+        return db_pdo_get_evaluation_period_by_id($id);
+    }
+    
+    $sql = "UPDATE evaluation_periods SET " . implode(', ', $sets) . " WHERE id = :id AND project_id = :project_id RETURNING *";
+    return db_pdo_fetch($sql, $params);
+}
+
+function db_pdo_delete_evaluation_period($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "DELETE FROM evaluation_periods WHERE id = :id AND project_id = :project_id";
+    db_pdo_query($sql, array('id' => $id, 'project_id' => $project_id));
+    return true;
+}
+
+/**
+ * ==================== EVALUATION CRITERIA FUNCTIONS ====================
+ */
+
+function db_pdo_get_evaluation_criteria() {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "SELECT * FROM evaluation_criteria WHERE project_id = :project_id ORDER BY id";
+    return db_pdo_fetchAll($sql, array('project_id' => $project_id));
+}
+
+function db_pdo_get_evaluation_criterion_by_id($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "SELECT * FROM evaluation_criteria WHERE id = :id AND project_id = :project_id";
+    return db_pdo_fetch($sql, array('id' => $id, 'project_id' => $project_id));
+}
+
+function db_pdo_create_evaluation_criterion($id, $name, $description = '', $weight = 0) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "
+        INSERT INTO evaluation_criteria (id, project_id, name, description, weight)
+        VALUES (:id, :project_id, :name, :description, :weight)
+        RETURNING *
+    ";
+    return db_pdo_insert($sql, array(
+        'id' => $id,
+        'project_id' => $project_id,
+        'name' => $name,
+        'description' => $description,
+        'weight' => (int)$weight
+    ));
+}
+
+function db_pdo_update_evaluation_criterion($id, $data) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sets = array();
+    $params = array('id' => $id, 'project_id' => $project_id);
+    
+    if (isset($data['name'])) {
+        $sets[] = "name = :name";
+        $params['name'] = $data['name'];
+    }
+    if (isset($data['description'])) {
+        $sets[] = "description = :description";
+        $params['description'] = $data['description'];
+    }
+    if (isset($data['weight'])) {
+        $sets[] = "weight = :weight";
+        $params['weight'] = (int)$data['weight'];
+    }
+    
+    if (empty($sets)) {
+        return db_pdo_get_evaluation_criterion_by_id($id);
+    }
+    
+    $sql = "UPDATE evaluation_criteria SET " . implode(', ', $sets) . " WHERE id = :id AND project_id = :project_id RETURNING *";
+    return db_pdo_fetch($sql, $params);
+}
+
+function db_pdo_delete_evaluation_criterion($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "DELETE FROM evaluation_criteria WHERE id = :id AND project_id = :project_id";
+    db_pdo_query($sql, array('id' => $id, 'project_id' => $project_id));
+    return true;
+}
+
+/**
+ * ==================== EVALUATIONS FUNCTIONS ====================
+ */
+
+function db_pdo_get_evaluations($filters = array()) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "
+        SELECT e.*, u.name, u.email
+        FROM evaluations e
+        JOIN users u ON e.user_id = u.id
+        WHERE e.project_id = :project_id
+    ";
+    $params = array('project_id' => $project_id);
+    
+    if (!empty($filters['user_id'])) {
+        $sql .= " AND e.user_id = :user_id";
+        $params['user_id'] = $filters['user_id'];
+    }
+    if (!empty($filters['period_id'])) {
+        $sql .= " AND e.period_id = :period_id";
+        $params['period_id'] = $filters['period_id'];
+    }
+    if (!empty($filters['start_date'])) {
+        $sql .= " AND e.evaluated_at >= :start_date";
+        $params['start_date'] = $filters['start_date'] . ' 00:00:00';
+    }
+    if (!empty($filters['end_date'])) {
+        $sql .= " AND e.evaluated_at <= :end_date";
+        $params['end_date'] = $filters['end_date'] . ' 23:59:59';
+    }
+    
+    $sql .= " ORDER BY e.evaluated_at DESC";
+    
+    return db_pdo_fetchAll($sql, $params);
+}
+
+function db_pdo_get_evaluation_by_id($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "SELECT * FROM evaluations WHERE id = :id AND project_id = :project_id";
+    return db_pdo_fetch($sql, array('id' => $id, 'project_id' => $project_id));
+}
+
+function db_pdo_create_evaluation($id, $userId, $periodId, $scores, $notes = '') {
+    $project_id = db_pdo_get_project_id();
+    
+    $sql = "
+        INSERT INTO evaluations (id, project_id, user_id, period_id, scores, notes)
+        VALUES (:id, :project_id, :user_id, :period_id, :scores, :notes)
+        RETURNING *
+    ";
+    return db_pdo_insert($sql, array(
+        'id' => $id,
+        'project_id' => $project_id,
+        'user_id' => $userId,
+        'period_id' => $periodId,
+        'scores' => json_encode($scores),
+        'notes' => $notes
+    ));
+}
+
+function db_pdo_update_evaluation($id, $data) {
+    $project_id = db_pdo_get_project_id();
+    
+    $sets = array();
+    $params = array('id' => $id, 'project_id' => $project_id);
+    
+    if (isset($data['scores'])) {
+        $sets[] = "scores = :scores";
+        $params['scores'] = json_encode($data['scores']);
+    }
+    if (isset($data['notes'])) {
+        $sets[] = "notes = :notes";
+        $params['notes'] = $data['notes'];
+    }
+    if (isset($data['evaluated_at'])) {
+        $sets[] = "evaluated_at = :evaluated_at";
+        $params['evaluated_at'] = $data['evaluated_at'];
+    }
+    
+    if (empty($sets)) {
+        return db_pdo_get_evaluation_by_id($id);
+    }
+    
+    $sql = "UPDATE evaluations SET " . implode(', ', $sets) . " WHERE id = :id AND project_id = :project_id RETURNING *";
+    return db_pdo_fetch($sql, $params);
+}
+
+function db_pdo_delete_evaluation($id) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "DELETE FROM evaluations WHERE id = :id AND project_id = :project_id";
+    db_pdo_query($sql, array('id' => $id, 'project_id' => $project_id));
+    return true;
+}
+
+/**
+ * ==================== REPORTS ====================
+ */
+
+function db_pdo_get_users_with_missing_status() {
+    $project_id = db_pdo_get_project_id();
+    
+    // Get all active users
+    $users = db_pdo_get_all_users(true);
+    
+    // Get current and next week dates
+    $today = new DateTime();
+    $currentWeekStart = clone $today;
+    $currentWeekStart->modify('monday this week');
+    $nextWeekStart = clone $currentWeekStart;
+    $nextWeekStart->modify('+7 days');
+    
+    $currentDates = array();
+    $nextDates = array();
+    
+    for ($i = 0; $i < 5; $i++) {
+        $d = clone $currentWeekStart;
+        $d->modify("+$i days");
+        $currentDates[] = $d->format('Y-m-d');
+    }
+    
+    for ($i = 0; $i < 5; $i++) {
+        $d = clone $nextWeekStart;
+        $d->modify("+$i days");
+        $nextDates[] = $d->format('Y-m-d');
+    }
+    
+    $allTargetDates = array_merge($currentDates, $nextDates);
+    
+    // Get existing statuses
+    $placeholders = implode(',', array_fill(0, count($allTargetDates), '?'));
+    $sql = "
+        SELECT DISTINCT user_id, date
+        FROM daily_statuses
+        WHERE project_id = ? AND date IN ($placeholders)
+    ";
+    $stmt = db_pdo_query($sql, array_merge(array($project_id), $allTargetDates));
+    $existingStatuses = $stmt->fetchAll();
+    
+    $userStatusesMap = array();
+    foreach ($existingStatuses as $status) {
+        if (!isset($userStatusesMap[$status['user_id']])) {
+            $userStatusesMap[$status['user_id']] = array();
+        }
+        $userStatusesMap[$status['user_id']][] = $status['date'];
+    }
+    
+    $result = array();
+    foreach ($users as $user) {
+        $userStatuses = isset($userStatusesMap[$user['id']]) ? $userStatusesMap[$user['id']] : array();
+        
+        $missingDates = array();
+        foreach ($allTargetDates as $date) {
+            if (!in_array($date, $userStatuses)) {
+                $missingDates[] = $date;
+            }
+        }
+        
+        if (!empty($missingDates)) {
+            $result[] = array(
+                'user' => $user,
+                'missing_dates' => $missingDates
+            );
+        }
+    }
+    
+    return $result;
+}
+
+function db_pdo_get_performance_report($periodId) {
+    $project_id = db_pdo_get_project_id();
+    
+    // Get evaluations
+    $evaluations = db_pdo_get_evaluations(array('period_id' => $periodId));
+    
+    // Get criteria
+    $criteria = db_pdo_get_evaluation_criteria();
+    
+    // Get users
+    $users = db_pdo_get_all_users(true);
+    
+    $userMap = array();
+    foreach ($users as $u) {
+        $userMap[$u['id']] = $u;
+    }
+    
+    $result = array(
+        'users' => array(),
+        'criteria_avg' => array(),
+        'summary' => array()
+    );
+    
+    if (empty($evaluations) || empty($criteria)) {
+        return $result;
+    }
+    
+    // Calculate averages
+    $criteriaTotals = array();
+    $criteriaCounts = array();
+    foreach ($criteria as $c) {
+        $criteriaTotals[$c['id']] = 0;
+        $criteriaCounts[$c['id']] = 0;
+    }
+    
+    $ratingCounts = array(
+        'Çok yetersiz' => 0,
+        'Gelişime açık' => 0,
+        'Beklentileri karşılıyor' => 0,
+        'Beklentilerin üzerinde' => 0,
+        'Üstün performans' => 0
+    );
+    
+    $totalWeightedSum = 0;
+    $evaluatedCount = 0;
+    
+    foreach ($evaluations as $e) {
+        if (empty($e['scores'])) continue;
+        
+        $scores = is_string($e['scores']) ? json_decode($e['scores'], true) : $e['scores'];
+        
+        $evalResult = db_pdo_calculate_weighted_evaluation($scores, $criteria);
+        
+        if ($evalResult['weighted_avg'] !== null) {
+            $totalWeightedSum += $evalResult['weighted_avg'];
+            $ratingCounts[$evalResult['rating']]++;
+        }
+        
+        $userEval = array(
+            'user' => isset($userMap[$e['user_id']]) ? $userMap[$e['user_id']] : array(),
+            'evaluation' => $e,
+            'weighted_avg' => $evalResult['weighted_avg'],
+            'raw_avg' => $evalResult['raw_avg'],
+            'rating' => $evalResult['rating']
+        );
+        $result['users'][] = $userEval;
+        
+        foreach ($scores as $criterionId => $score) {
+            if (isset($criteriaTotals[$criterionId])) {
+                $criteriaTotals[$criterionId] += (int)$score;
+                $criteriaCounts[$criterionId]++;
+            }
+        }
+    }
+    
+    // Calculate criteria averages
+    foreach ($criteria as $c) {
+        if ($criteriaCounts[$c['id']] > 0) {
+            $result['criteria_avg'][] = array(
+                'criterion' => $c,
+                'avg' => round($criteriaTotals[$c['id']] / $criteriaCounts[$c['id']], 2)
+            );
+        }
+    }
+    
+    // Summary
+    $result['summary'] = array(
+        'total_evaluated' => $evaluatedCount,
+        'average_weighted' => $evaluatedCount > 0 ? round($totalWeightedSum / $evaluatedCount, 2) : 0,
+        'rating_distribution' => $ratingCounts
+    );
+    
+    // Sort users by weighted avg
+    usort($result['users'], create_function('$a, $b', '
+        if ($a["weighted_avg"] === null && $b["weighted_avg"] === null) return 0;
+        if ($a["weighted_avg"] === null) return 1;
+        if ($b["weighted_avg"] === null) return -1;
+        return ($b["weighted_avg"] > $a["weighted_avg"]) ? 1 : -1;
+    '));
+    
+    return $result;
+}
+
+/**
+ * Calculate weighted evaluation (same logic as original)
+ */
+function db_pdo_calculate_weighted_evaluation($scores, $criteria) {
+    if (empty($scores) || empty($criteria)) {
+        return array('weighted_avg' => null, 'raw_avg' => null, 'rating' => '-');
+    }
+    
+    $criteriaMap = array();
+    foreach ($criteria as $c) {
+        $criteriaMap[$c['id']] = $c;
+    }
+    
+    $totalWeightedScore = 0;
+    $totalWeight = 0;
+    $rawSum = 0;
+    $count = 0;
+    
+    foreach ($scores as $criterionId => $score) {
+        $s = (int)$score;
+        if ($s < 0) $s = 0;
+        if ($s > 10) $s = 10;
+        
+        $rawSum += $s;
+        $count++;
+        
+        $weight = isset($criteriaMap[$criterionId]['weight']) ? (int)$criteriaMap[$criterionId]['weight'] : 0;
+        
+        $totalWeightedScore += $s * $weight;
+        $totalWeight += $weight;
+    }
+    
+    $weightedAvg = $totalWeight > 0 ? round($totalWeightedScore / $totalWeight, 2) : null;
+    $rawAvg = $count > 0 ? round($rawSum / $count, 2) : null;
+    
+    $rating = '';
+    if ($weightedAvg !== null) {
+        if ($weightedAvg <= 2) $rating = 'Çok yetersiz';
+        elseif ($weightedAvg <= 4) $rating = 'Gelişime açık';
+        elseif ($weightedAvg <= 6) $rating = 'Beklentileri karşılıyor';
+        elseif ($weightedAvg <= 8) $rating = 'Beklentilerin üzerinde';
+        else $rating = 'Üstün performans';
+    }
+    
+    return array(
+        'weighted_avg' => $weightedAvg,
+        'raw_avg' => $rawAvg,
+        'rating' => $rating
+    );
+}
+
+// Initialize
+function db_pdo_init() {
+    // Check if database is initialized
+    $pdo = db_pdo_connect();
+    
+    // Check if projects table exists
+    try {
+        $stmt = $pdo->query("SELECT COUNT(*) FROM projects LIMIT 1");
+        return true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
