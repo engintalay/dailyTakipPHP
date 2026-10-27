@@ -26,11 +26,15 @@ if [ "$(id -u)" -ne 0 ]; then
     echo ""
 fi
 
-# Check if PostgreSQL is running
+# Check if PostgreSQL is running (pg_isready yerine basit bağlantı testi)
 echo "[1/6] PostgreSQL servis durumu kontrol ediliyor..."
-if ! pg_isready -h "$DB_HOST" -p "$DB_PORT" > /dev/null 2>&1; then
-    echo "  ERROR: PostgreSQL çalışmıyor!"
-    echo "  Çözüm: sudo systemctl start postgresql"
+sudo -u postgres psql -h "$DB_HOST" -p "$DB_PORT" -c "SELECT version();" > /dev/null 2>&1
+if [ $? -ne 0 ]; then
+    echo "  ERROR: PostgreSQL'e bağlanılamıyor!"
+    echo "  Kontrol edin:"
+    echo "    - PostgreSQL servisi çalışıyor mu? (sudo systemctl status postgresql)"
+    echo "    - pg_hba.conf dosyasında izinler doğru mu?"
+    echo "    - Port $DB_PORT açık mı?"
     exit 1
 fi
 echo "  ✓ PostgreSQL çalışıyor"
