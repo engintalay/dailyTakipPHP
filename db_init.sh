@@ -4,10 +4,10 @@
 
 set -e
 
-# Configuration - Değiştirilebilir
+# Configuration - Environment variables veya defaults
 DB_NAME="${DB_NAME:-dailytakip}"
 DB_USER="${DB_USER:-dailytakip_user}"
-DB_PASS="${DB_PASS:-tXlsgawUZZW754Os}"
+DB_PASS="${DB_PASS:-}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_PORT="${DB_PORT:-5432}"
 SCHEMA_FILE="${SCHEMA_FILE:-schema_v2.sql}"
@@ -23,6 +23,20 @@ echo ""
 if [ "$(id -u)" -ne 0 ]; then
     echo "WARNING: Bu script root veya sudo ile çalıştırılmalı!"
     echo "         Kullanım: sudo ./db_init.sh"
+    echo ""
+fi
+
+# Get password if not provided via environment
+if [ -z "$DB_PASS" ]; then
+    echo "Kullanıcı şifresini girin (veya Enter ile rastgele şifre):"
+    read -s DB_PASS
+    
+    if [ -z "$DB_PASS" ]; then
+        # Rastgele şifre oluştur
+        DB_PASS=$(openssl rand -base64 12 | tr -d /=+ | cut -c1-16)
+        echo ""
+        echo "Rastgele şifre oluşturuldu: $DB_PASS"
+    fi
     echo ""
 fi
 
@@ -66,6 +80,10 @@ echo "[3/6] Kullanıcı kontrol ediliyor: '$DB_USER'..."
 USER_EXISTS=$(sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='$DB_USER'" 2>/dev/null || echo "0")
 if [ "$USER_EXISTS" = "1" ]; then
     echo "  ✓ Kullanıcı '$DB_USER' zaten mevcut"
+    echo "  ✓ Şifre güncelleniyor..."
+    # Non-interactive şifre güncelleme
+    sudo -u postgres psql -d "$DB_NAME" -c "ALTER USER $DB_USER WITH PASSWORD '$DB_PASS';"
+    echo "  ✓ Şifre güncellendi"
     echo "  ✓ İzinler kontrol ediliyor..."
     sudo -u postgres psql -d "$DB_NAME" -c "GRANT ALL PRIVILEGES ON DATABASE $DB_NAME TO $DB_USER;" 2>/dev/null || true
     sudo -u postgres psql -d "$DB_NAME" -c "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO $DB_USER;" 2>/dev/null || true
@@ -75,9 +93,8 @@ if [ "$USER_EXISTS" = "1" ]; then
     echo "  ✓ İzinler güncellendi"
 else
     echo "  ✓ Kullanıcı oluşturuluyor: '$DB_USER'..."
-    sudo -u postgres createuser "$DB_USER" 2>/dev/null || echo "  ! Kullanıcı zaten mevcut"
-    echo "  ✓ Şifre ayarlanıyor..."
-    sudo -u postgres psql -d "$DB_NAME" -c "ALTER USER $DB_USER WITH PASSWORD '$DB_PASS';" 2>/dev/null || true
+    # Non-interactive kullanıcı oluşturma
+    sudo -u postgres psql -d "$DB_NAME" -c "CREATE USER $DB_USER WITH PASSWORD '$DB_PASS';"
     echo "  ✓ Kullanıcı oluşturuldu"
 fi
 echo ""
@@ -156,6 +173,10 @@ echo "3. Migration scripti ile mevcut JSON verilerini aktar:"
 echo "   php migrate_to_postgres.php"
 echo ""
 echo "================================================"
+echo ""
+echo "Not: Şifreyi güvenli bir yere kaydedin."
+echo "     DB_PASS environment variable'ı ile gelecek sefer otomatik kullanılabilir."
+echo ""
 
 # Cleanup
 rm -f /tmp/db_init_output.log /tmp/db_tables.log
