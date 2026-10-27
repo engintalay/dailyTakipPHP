@@ -1,0 +1,248 @@
+-- PostgreSQL Schema for dailyTakip v2
+-- Target: PostgreSQL 9.2+
+-- NOT: PostgreSQL 9.2'de "CREATE TABLE IF NOT EXISTS" ve "CREATE INDEX IF NOT EXISTS" desteklenmez
+-- Bu scripti ilk kez çalıştırıyorsanız, tabloları manuel kontrol ederek çalıştırın
+
+-- ============================================
+-- 1. PROJECTS TABLE
+-- ============================================
+CREATE TABLE projects (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL UNIQUE,
+    slug VARCHAR(255) NOT NULL UNIQUE,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
+);
+
+-- ============================================
+-- 2. USERS TABLE
+-- ============================================
+CREATE TABLE users (
+    id VARCHAR(30) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    global_role VARCHAR(20) DEFAULT NULL,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
+);
+
+-- ============================================
+-- 3. PROJECT_MEMBERS TABLE
+-- ============================================
+CREATE TABLE project_members (
+    id SERIAL PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role VARCHAR(20) NOT NULL CHECK (role IN ('PROJECT_MANAGER', 'COORDINATOR', 'MEMBER', 'VIEWER')),
+    viewer_scope VARCHAR(10) DEFAULT NULL CHECK (viewer_scope IS NULL OR viewer_scope IN ('MANAGER', 'USER')),
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
+    UNIQUE(project_id, user_id)
+);
+
+-- ============================================
+-- 4. COORDINATOR_MANAGER TABLE
+-- ============================================
+CREATE TABLE coordinator_manager (
+    coordinator_user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    manager_user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
+    PRIMARY KEY (coordinator_user_id, manager_user_id)
+);
+
+-- ============================================
+-- 5. DAILY NOTES
+-- ============================================
+CREATE TABLE daily_notes (
+    id VARCHAR(30) PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date DATE NOT NULL,
+    content TEXT NOT NULL,
+    tags TEXT DEFAULT '',
+    jira_link TEXT DEFAULT '',
+    files TEXT DEFAULT '[]',
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
+);
+
+-- ============================================
+-- 6. DAILY STATUSES
+-- ============================================
+CREATE TABLE daily_statuses (
+    id VARCHAR(30) PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date DATE NOT NULL,
+    type VARCHAR(20) NOT NULL CHECK (type IN ('OFFICE', 'REMOTE', 'HOLIDAY', 'SICK')),
+    note TEXT DEFAULT '',
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
+);
+
+-- ============================================
+-- 7. ATTENDANCES
+-- ============================================
+CREATE TABLE attendances (
+    id VARCHAR(30) PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date DATE NOT NULL,
+    present BOOLEAN DEFAULT TRUE,
+    note TEXT DEFAULT '',
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
+);
+
+-- ============================================
+-- 8. TODOS
+-- ============================================
+CREATE TABLE todos (
+    id VARCHAR(36) PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    parent_id VARCHAR(36) DEFAULT NULL REFERENCES todos(id) ON DELETE SET NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT DEFAULT '',
+    creator_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    assigned_to VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'TODO' CHECK (status IN ('TODO', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')),
+    priority VARCHAR(10) NOT NULL DEFAULT 'NORMAL' CHECK (priority IN ('LOW', 'NORMAL', 'HIGH')),
+    due_date DATE DEFAULT NULL,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
+    completed_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NULL
+);
+
+-- ============================================
+-- 9. ON-CALL
+-- ============================================
+CREATE TABLE on_call (
+    id SERIAL PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date DATE NOT NULL,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
+    UNIQUE(project_id, date)
+);
+
+-- ============================================
+-- 10. ON-CALL TEAM
+-- ============================================
+CREATE TABLE on_call_team (
+    id SERIAL PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
+    UNIQUE(project_id, user_id)
+);
+
+-- ============================================
+-- 11. HOLIDAYS
+-- ============================================
+CREATE TABLE holidays (
+    id SERIAL PRIMARY KEY,
+    project_id INTEGER DEFAULT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    date DATE NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    is_global BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
+    UNIQUE(project_id, date)
+);
+
+-- ============================================
+-- 12. JIRA TASKS
+-- ============================================
+CREATE TABLE jira_tasks (
+    id VARCHAR(36) PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    jira_link TEXT NOT NULL,
+    title TEXT NOT NULL,
+    priority VARCHAR(10) NOT NULL DEFAULT 'NORMAL' CHECK (priority IN ('LOW', 'NORMAL', 'HIGH')),
+    assigned_to VARCHAR(30) DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
+    assigned_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')),
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
+    created_by VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- ============================================
+-- 13. EVALUATION PERIODS
+-- ============================================
+CREATE TABLE evaluation_periods (
+    id VARCHAR(36) PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
+);
+
+-- ============================================
+-- 14. EVALUATION CRITERIA
+-- ============================================
+CREATE TABLE evaluation_criteria (
+    id VARCHAR(50) PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    description TEXT DEFAULT '',
+    weight INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
+);
+
+-- ============================================
+-- 15. EVALUATIONS
+-- ============================================
+CREATE TABLE evaluations (
+    id VARCHAR(36) PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period_id VARCHAR(36) NOT NULL REFERENCES evaluation_periods(id) ON DELETE CASCADE,
+    scores TEXT NOT NULL,
+    notes TEXT DEFAULT '',
+    evaluated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NULL,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
+);
+
+-- ============================================
+-- INDEXES
+-- ============================================
+CREATE INDEX idx_users_email ON users(email);
+CREATE INDEX idx_users_global_role ON users(global_role);
+
+CREATE INDEX idx_project_members_user ON project_members(user_id);
+CREATE INDEX idx_project_members_project ON project_members(project_id);
+
+CREATE INDEX idx_daily_notes_project ON daily_notes(project_id);
+CREATE INDEX idx_daily_notes_user ON daily_notes(user_id);
+CREATE INDEX idx_daily_notes_date ON daily_notes(date);
+
+CREATE INDEX idx_daily_statuses_project ON daily_statuses(project_id);
+CREATE INDEX idx_daily_statuses_user ON daily_statuses(user_id);
+CREATE INDEX idx_daily_statuses_date ON daily_statuses(date);
+
+CREATE INDEX idx_attendances_project ON attendances(project_id);
+CREATE INDEX idx_attendances_user ON attendances(user_id);
+CREATE INDEX idx_attendances_date ON attendances(date);
+
+CREATE INDEX idx_todos_project ON todos(project_id);
+CREATE INDEX idx_todos_creator ON todos(creator_id);
+CREATE INDEX idx_todos_assigned ON todos(assigned_to);
+CREATE INDEX idx_todos_status ON todos(status);
+CREATE INDEX idx_todos_due_date ON todos(due_date);
+
+CREATE INDEX idx_on_call_project ON on_call(project_id);
+CREATE INDEX idx_on_call_date ON on_call(date);
+
+CREATE INDEX idx_on_call_team_project ON on_call_team(project_id);
+
+CREATE INDEX idx_holidays_date ON holidays(date);
+
+CREATE INDEX idx_jira_tasks_project ON jira_tasks(project_id);
+CREATE INDEX idx_jira_tasks_assigned ON jira_tasks(assigned_to);
+CREATE INDEX idx_jira_tasks_status ON jira_tasks(status);
+
+CREATE INDEX idx_evaluation_periods_project ON evaluation_periods(project_id);
+CREATE INDEX idx_evaluation_periods_date ON evaluation_periods(start_date, end_date);
+
+CREATE INDEX idx_evaluation_criteria_project ON evaluation_criteria(project_id);
+
+CREATE INDEX idx_evaluations_project ON evaluations(project_id);
+CREATE INDEX idx_evaluations_user ON evaluations(user_id);
+CREATE INDEX idx_evaluations_period ON evaluations(period_id);
