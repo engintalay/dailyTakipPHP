@@ -6,8 +6,8 @@ require_once __DIR__ . '/../../includes/config.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/models.php';
 
-$currentUser = requireManagementAccess();
-$isAdmin = isAdmin($currentUser);
+$currentUser = requireSuperAdmin();
+$isAdmin = isSuperAdmin($currentUser);
 
 $pageTitle = 'Proje Yönetimi';
 $currentPath = 'pages/admin/projects.php';

@@ -136,6 +136,24 @@ function requireLogin() {
     return getEffectiveUser();
 }
 
+function isSuperAdmin($user = null) {
+    if (!$user) $user = getCurrentUser();
+    if (!$user || !isset($user['role'])) return false;
+    return $user['role'] === 'SUPER_ADMIN';
+}
+
+function requireSuperAdmin() {
+    $user = requireLogin();
+    if (!isSuperAdmin($user)) {
+        if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest') {
+            jsonResponse(array('error' => 'Super admin required'), 403);
+        }
+        header('Location: ' . APP_URL . 'index.php');
+        exit;
+    }
+    return $user;
+}
+
 function requireAdminAccess() {
     $user = requireLogin();
     if (!isAdmin($user)) {

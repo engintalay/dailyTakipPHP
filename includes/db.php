@@ -218,6 +218,10 @@ function getAccessibleProjects($userId = null) {
     if (!$userId || !function_exists('db_pdo_get_accessible_projects')) {
         return array();
     }
+    // SUPER_ADMIN sees all active projects (not bound by membership)
+    if (function_exists('isSuperAdmin') && isSuperAdmin()) {
+        return db_pdo_get_all_projects();
+    }
     return db_pdo_get_accessible_projects($userId);
 }
 

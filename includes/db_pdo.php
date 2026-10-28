@@ -267,6 +267,22 @@ function db_pdo_get_project_users($activeOnly = true) {
  */
 function db_pdo_set_active_project($userId, $projectId) {
     $projectId = (int)$projectId;
+
+    // SUPER_ADMIN can switch to any active project without membership
+    $super = db_pdo_fetch(
+        "SELECT u.global_role FROM users u WHERE u.id = :id",
+        array('id' => $userId)
+    );
+    if ($super && isset($super['global_role']) && $super['global_role'] === 'SUPER_ADMIN') {
+        $proj = db_pdo_fetch(
+            "SELECT id FROM projects WHERE id = :id AND is_active = true",
+            array('id' => $projectId)
+        );
+        if (!$proj) return false;
+        $_SESSION['project_id'] = $projectId;
+        return true;
+    }
+
     $member = db_pdo_fetch(
         "SELECT pm.project_id FROM project_members pm
          JOIN projects p ON p.id = pm.project_id

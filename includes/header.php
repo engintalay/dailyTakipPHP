@@ -10,6 +10,7 @@ $impersonated = isImpersonating();
 $impersonatedUser = $impersonated ? getImpersonatedUser() : null;
 $effectiveUser = getEffectiveUser();
 $isAdmin = isAdmin($user);
+$isSuperAdmin = isSuperAdmin($user);
 $canViewManagement = canViewManagement($user);
 $csrfToken = generateCsrfToken();
 
@@ -27,6 +28,22 @@ $showProjectSelector = count($accessibleProjects) > 1;
 
 $pageTitle = isset($pageTitle) ? $pageTitle . ' - ' . APP_NAME : APP_NAME;
 $currentPath = $_SERVER['REQUEST_URI'];
+
+// SUPER_ADMIN only has access to project & user management screens
+if ($isSuperAdmin) {
+    $superAllowed = array('admin/projects.php', 'admin/users.php', 'profile.php');
+    $superAllowedOk = false;
+    foreach ($superAllowed as $allowed) {
+        if (strpos($currentPath, $allowed) !== false) {
+            $superAllowedOk = true;
+            break;
+        }
+    }
+    if (!$superAllowedOk) {
+        header('Location: ' . APP_URL . 'pages/admin/projects.php');
+        exit;
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="tr" class="h-full">
@@ -100,6 +117,7 @@ $currentPath = $_SERVER['REQUEST_URI'];
 
             <!-- Navigation -->
             <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+                <?php if (!$isSuperAdmin): ?>
                 <a href="<?php echo APP_URL; ?>index.php"
                    class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'index.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
                     <span class="text-base">📊</span> Dashboard
@@ -138,8 +156,9 @@ $currentPath = $_SERVER['REQUEST_URI'];
                    class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'search.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
                     <span class="text-base">🔍</span> Arama
                 </a>
+                <?php endif; // !isSuperAdmin ?>
 
-                <?php if ($canViewManagement): ?>
+                <?php if ($isSuperAdmin): ?>
                 <div class="pt-3 pb-1">
                     <p class="px-3 text-xs font-semibold uppercase text-gray-400 dark:text-gray-500">Yönetim</p>
                 </div>
@@ -153,6 +172,10 @@ $currentPath = $_SERVER['REQUEST_URI'];
                    class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'admin/users.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
                     <span class="text-base">👥</span> Kullanıcılar
                 </a>
+                <?php elseif ($canViewManagement): ?>
+                <div class="pt-3 pb-1">
+                    <p class="px-3 text-xs font-semibold uppercase text-gray-400 dark:text-gray-500">Yönetim</p>
+                </div>
                 <a href="<?php echo APP_URL; ?>pages/admin/holidays.php"
                    class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'admin/holidays.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
                     <span class="text-base">🎉</span> Tatiller
@@ -264,6 +287,7 @@ $currentPath = $_SERVER['REQUEST_URI'];
                     <?php endif; ?>
                 </div>
                 <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+                    <?php if (!$isSuperAdmin): ?>
                     <a href="<?php echo APP_URL; ?>index.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'index.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📊</span> Dashboard</a>
                     <a href="<?php echo APP_URL; ?>pages/daily.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo basename(parse_url($currentPath, PHP_URL_PATH)) === 'daily.php' ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📝</span> Daily Notlar</a>
                     <a href="<?php echo APP_URL; ?>pages/todos.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'todos.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>✅</span> Todo İşler</a>
@@ -272,12 +296,15 @@ $currentPath = $_SERVER['REQUEST_URI'];
                     <a href="<?php echo APP_URL; ?>pages/oncall.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'oncall.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🔔</span> Nöbet Takvimi</a>
                     <a href="<?php echo APP_URL; ?>pages/attendance.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'attendance.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>✅</span> Katılım</a>
                     <a href="<?php echo APP_URL; ?>pages/search.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'search.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🔍</span> Arama</a>
-                    <?php if ($canViewManagement): ?>
+                    <?php endif; // !isSuperAdmin ?>
+                    <?php if ($isSuperAdmin): ?>
                     <div class="pt-3 pb-1"><p class="px-3 text-xs font-semibold uppercase text-gray-400">Yönetim</p></div>
                     <?php if (function_exists('db_pdo_get_all_projects')): ?>
                     <a href="<?php echo APP_URL; ?>pages/admin/projects.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/projects.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📁</span> Proje Yönetimi</a>
                     <?php endif; ?>
                     <a href="<?php echo APP_URL; ?>pages/admin/users.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/users.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>👥</span> Kullanıcılar</a>
+                    <?php elseif ($canViewManagement): ?>
+                    <div class="pt-3 pb-1"><p class="px-3 text-xs font-semibold uppercase text-gray-400">Yönetim</p></div>
                     <a href="<?php echo APP_URL; ?>pages/admin/holidays.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/holidays.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🎉</span> Tatiller</a>
                     <a href="<?php echo APP_URL; ?>pages/admin/evaluations.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/evaluations.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📝</span> Personel Değerlendirme</a>
                     <a href="<?php echo APP_URL; ?>pages/admin/evaluation-criteria.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/evaluation-criteria.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📋</span> Kriter Yönetimi</a>
