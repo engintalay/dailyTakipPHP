@@ -1,17 +1,22 @@
 <?php
 /**
- * Application configuration
- * PHP 5.3 compatible
+ * Application configuration bootstrap
+ * Main settings live in the project root config.php
  */
 
 // Start output buffering to prevent whitespace issues
 ob_start();
 
-define('APP_NAME', 'dailyTakip');
-define('APP_DESCRIPTION', 'Ekip Daily Takip Sistemi');
-define('APP_VERSION', '1.0.1');
-define('APP_URL', 'http://' . (isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : 'localhost') . '/dailyTakip/');
-define('SESSION_NAME', 'dailytakip_session');
+require_once __DIR__ . '/../config.php';
+
+// Additional / legacy constants not defined in root config.php
+if (!defined('APP_DESCRIPTION')) define('APP_DESCRIPTION', 'Ekip Daily Takip Sistemi');
+if (!defined('ROLE_ADMIN')) define('ROLE_ADMIN', 'ADMIN'); // legacy role (maps to COORDINATOR in v2)
+if (!defined('DEFAULT_PAGE_SIZE')) define('DEFAULT_PAGE_SIZE', 20);
+if (!defined('MAX_PAGE_SIZE')) define('MAX_PAGE_SIZE', 100);
+if (!defined('MAX_FILE_SIZE')) define('MAX_FILE_SIZE', MAX_UPLOAD_SIZE);
+
+$GLOBALS['ALLOWED_EXTENSIONS'] = ALLOWED_EXTENSIONS;
 
 // Session configuration - 1 day lifetime
 ini_set('session.cookie_httponly', 1);
@@ -20,31 +25,7 @@ ini_set('session.cookie_secure', isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] =
 ini_set('session.cookie_lifetime', 86400);
 ini_set('session.gc_maxlifetime', 86400);
 
-// Role constants
-define('ROLE_ADMIN', 'ADMIN');
-define('ROLE_MEMBER', 'MEMBER');
-define('ROLE_VIEWER', 'VIEWER');
-
-// Status types
-define('STATUS_OFFICE', 'OFFICE');
-define('STATUS_REMOTE', 'REMOTE');
-define('STATUS_LEAVE', 'LEAVE');
-define('STATUS_SICK', 'SICK');
-
-// Pagination
-define('DEFAULT_PAGE_SIZE', 20);
-define('MAX_PAGE_SIZE', 100);
-
-// File upload
-define('UPLOAD_DIR', __DIR__ . '/../uploads/');
-define('MAX_FILE_SIZE', 10 * 1024 * 1024); // 10MB
-$GLOBALS['ALLOWED_EXTENSIONS'] = array('pdf', 'doc', 'docx', 'xls', 'xlsx', 'png', 'jpg', 'jpeg', 'gif', 'txt', 'zip', 'rar');
-
-if (!is_dir(UPLOAD_DIR)) {
-    mkdir(UPLOAD_DIR, 0755, true);
-}
-
-// Initialize database
+// Initialize database backend (PostgreSQL via PDO or legacy JSON)
 require_once __DIR__ . '/db.php';
 initDatabase();
 

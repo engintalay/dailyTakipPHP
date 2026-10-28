@@ -12,12 +12,16 @@ ini_set('date.timezone', 'Europe/Istanbul');
 // Application settings
 define('APP_NAME', 'dailyTakip');
 define('APP_TITLE', 'Ekip Daily Takip Sistemi');
-define('APP_VERSION', '1.0.0');
-define('APP_URL', 'http://' . $_SERVER['HTTP_HOST'] . '/dailyTakip/');
+define('APP_VERSION', '2.0.0');
+define('APP_URL', 'http://' . (isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : 'localhost') . '/dailyTakip/');
 
-// Database configuration - Using SQLite for PHP 5.3 compatibility
-define('DB_TYPE', 'sqlite');
-define('DB_PATH', __DIR__ . '/data/dailytakip.sqlite');
+// Database configuration - PostgreSQL
+define('DB_TYPE', 'pgsql'); // 'pgsql' veya 'mysql'
+define('DB_HOST', '127.0.0.1');
+define('DB_PORT', 5432);
+define('DB_NAME', 'dailytakip');
+define('DB_USER', 'dailytakip_user');
+define('DB_PASS', '2nYrLFSwkzS6KY3A');
 
 // Session configuration
 define('SESSION_NAME', 'dailytakip_session');
@@ -26,10 +30,16 @@ define('SESSION_LIFETIME', 86400 * 30); // 30 days
 // Password hashing cost (PHP 5.3 compatible)
 define('PASSWORD_COST', 12);
 
-// Roles
-define('ROLE_ADMIN', 'ADMIN');
+// Roles (v2 - Hiyerarşik rol yapısı)
+define('ROLE_SUPER_ADMIN', 'SUPER_ADMIN');
+define('ROLE_PROJECT_MANAGER', 'PROJECT_MANAGER');
+define('ROLE_COORDINATOR', 'COORDINATOR');
 define('ROLE_MEMBER', 'MEMBER');
 define('ROLE_VIEWER', 'VIEWER');
+
+// Viewer scope
+define('VIEWER_SCOPE_MANAGER', 'MANAGER');
+define('VIEWER_SCOPE_USER', 'USER');
 
 // Status types
 define('STATUS_OFFICE', 'OFFICE');
@@ -45,8 +55,11 @@ define('UPLOAD_DIR', __DIR__ . '/uploads');
 define('MAX_UPLOAD_SIZE', 10 * 1024 * 1024); // 10MB
 define('ALLOWED_EXTENSIONS', array('pdf', 'doc', 'docx', 'xls', 'xlsx', 'png', 'jpg', 'jpeg', 'gif', 'txt', 'zip', 'rar'));
 
+// Migration mode (JSON'dan PostgreSQL'e geçiş için)
+define('MIGRATION_MODE', false); //true yapılırsa JSON'dan okur, false ise PDO kullanır
+
 // Create directories if not exist
-if (!is_dir(dirname(DB_PATH))) {
+if (defined('DB_PATH') && !is_dir(dirname(DB_PATH))) {
     mkdir(dirname(DB_PATH), 0755, true);
 }
 if (!is_dir(UPLOAD_DIR)) {

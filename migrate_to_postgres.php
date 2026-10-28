@@ -4,8 +4,9 @@
  * Mevcut JSON verilerini PostgreSQL'e aktarır
  */
 
-// Load database functions
-require_once __DIR__ . '/includes/db_pdo.php';
+// Load configuration + database functions (PDO backend + JSON helpers)
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/includes/db.php';
 
 define('DATA_DIR', __DIR__ . '/data/');
 
@@ -138,10 +139,11 @@ foreach ($statuses as $status) {
     $existing = db_pdo_get_daily_status_by_user_and_date($status['user_id'], $status['date']);
     if (!$existing) {
         db_pdo_query(
-            "INSERT INTO daily_statuses 
-             (user_id, date, type, note, project_id) 
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO daily_statuses
+             (id, user_id, date, type, note, project_id)
+             VALUES (?, ?, ?, ?, ?, ?)",
             [
+                generateId(),
                 $status['user_id'],
                 $status['date'],
                 $status['type'],
@@ -164,10 +166,11 @@ foreach ($attendances as $attendance) {
     $existing = db_pdo_get_attendance_by_user_and_date($attendance['user_id'], $attendance['date']);
     if (!$existing) {
         db_pdo_query(
-            "INSERT INTO attendances 
-             (user_id, date, present, note, project_id) 
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO attendances
+             (id, user_id, date, present, note, project_id)
+             VALUES (?, ?, ?, ?, ?, ?)",
             [
+                generateId(),
                 $attendance['user_id'],
                 $attendance['date'],
                 $attendance['present'],
@@ -178,7 +181,7 @@ foreach ($attendances as $attendance) {
         $migrated_attendances++;
     }
 }
-echo "  ✓ $migrated_attendance katılımı aktarıldı\n\n";
+echo "  ✓ $migrated_attendances katılımı aktarıldı\n\n";
 
 // ============================================
 // 6. Migrate Todos
@@ -190,9 +193,12 @@ foreach ($todos as $todo) {
     $existing = db_pdo_get_todo_by_id($todo['id']);
     if (!$existing) {
         $parent_id = !empty($todo['parent_id']) ? $todo['parent_id'] : null;
+        // Legacy status DONE -> v2 COMPLETED
+        $status = ($todo['status'] === 'DONE') ? 'COMPLETED' : $todo['status'];
+        $due_date = !empty($todo['due_date']) ? $todo['due_date'] : null;
         db_pdo_query(
-            "INSERT INTO todos 
-             (id, project_id, parent_id, title, description, creator_id, assigned_to, status, priority, due_date) 
+            "INSERT INTO todos
+             (id, project_id, parent_id, title, description, creator_id, assigned_to, status, priority, due_date)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 $todo['id'],
@@ -202,9 +208,9 @@ foreach ($todos as $todo) {
                 $todo['description'],
                 $todo['creator_id'],
                 $todo['assigned_to'],
-                $todo['status'],
+                $status,
                 $todo['priority'],
-                $todo['due_date']
+                $due_date
             ]
         );
         $migrated_todos++;
@@ -217,7 +223,21 @@ echo "  ✓ $migrated_todos görev aktarıldı\n\n";
 // ============================================
 echo "[7/11] Nöbet ekibi aktarılıyor...\n";
 $oncall = loadJson(DATA_DIR . 'on_call.json');
-db_pdo_set_on_call_team($oncall['team']);
+
+$validTeam = array();
+$skippedTeam = 0;
+foreach ($oncall['team'] as $teamUserId) {
+    $userCheck = db_pdo_get_user_by_id($teamUserId);
+    if ($userCheck) {
+        $validTeam[] = $teamUserId;
+    } else {
+        $skippedTeam++;
+    }
+}
+db_pdo_set_on_call_team($validTeam);
+if ($skippedTeam > 0) {
+    echo "  ! $skippedTeam geçersiz kullanıcı ID'si atlandı (ekipte değil)\n";
+}
 echo "  ✓ Nöbet ekibi güncellendi\n\n";
 
 // ============================================
@@ -225,12 +245,21 @@ echo "  ✓ Nöbet ekibi güncellendi\n\n";
 // ============================================
 echo "[8/11] Nöbet atamaları aktarılıyor...\n";
 $migrated_oncall = 0;
+$skippedOnCall = 0;
 foreach ($oncall['assignments'] as $assignment) {
+    $userCheck = db_pdo_get_user_by_id($assignment['user_id']);
+    if (!$userCheck) {
+        $skippedOnCall++;
+        continue;
+    }
     $existing = db_pdo_get_on_call_assignment($assignment['date']);
     if (!$existing) {
         db_pdo_set_on_call_assignment($assignment['date'], $assignment['user_id']);
         $migrated_oncall++;
     }
+}
+if ($skippedOnCall > 0) {
+    echo "  ! $skippedOnCall geçersiz kullanıcı ID'si atlandı (kullanıcı bulunamadı)\n";
 }
 echo "  ✓ $migrated_oncall nöbet ataması aktarıldı\n\n";
 
@@ -312,12 +341,21 @@ $evaluations = loadJson(DATA_DIR . 'evaluations.json');
 foreach ($evaluations as $evaluation) {
     $existing = db_pdo_get_evaluation_by_id($evaluation['id']);
     if (!$existing) {
-        db_pdo_create_evaluation(
-            $evaluation['id'],
-            $evaluation['user_id'],
-            $evaluation['period_id'],
-            $evaluation['scores'],
-            $evaluation['notes']
+        $scores = is_string($evaluation['scores']) ? $evaluation['scores'] : json_encode($evaluation['scores']);
+        $evaluated_at = !empty($evaluation['evaluated_at']) ? $evaluation['evaluated_at'] : date('Y-m-d H:i:s');
+        db_pdo_query(
+            "INSERT INTO evaluations
+             (id, project_id, user_id, period_id, scores, notes, evaluated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                $evaluation['id'],
+                $project_id,
+                $evaluation['user_id'],
+                $evaluation['period_id'],
+                $scores,
+                $evaluation['notes'],
+                $evaluated_at
+            ]
         );
         $migrated_evaluations++;
     }
@@ -347,12 +385,3 @@ echo "1. config.php dosyasını PostgreSQL için güncelle\n";
 echo "2. includes/db.php dosyasını PDO wrapper için güncelle\n";
 echo "3. Migration doğrulaması için /pages/admin/status-report.php sayfasını ziyaret et\n";
 echo "\n=================================================\n";
-
-// Helper function (same as in db.php)
-function loadJson($file) {
-    if (!file_exists($file)) return array();
-    $content = file_get_contents($file);
-    if (empty($content)) return array();
-    $data = json_decode($content, true);
-    return is_array($data) ? $data : array();
-}

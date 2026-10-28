@@ -158,9 +158,15 @@ function getStatusColorClass($type) {
 }
 
 function getRoleLabel($role) {
-    if ($role === ROLE_ADMIN) return 'Admin';
-    if ($role === ROLE_VIEWER) return 'Salt Okunur';
-    return 'Üye';
+    $labels = array(
+        'ADMIN' => 'Admin',
+        'SUPER_ADMIN' => 'Süper Admin',
+        'PROJECT_MANAGER' => 'Proje Yöneticisi',
+        'COORDINATOR' => 'Koordinatör',
+        'VIEWER' => 'Salt Okunur',
+        'MEMBER' => 'Üye'
+    );
+    return isset($labels[$role]) ? $labels[$role] : 'Üye';
 }
 
 function getUserAvatar($name, $size = 'w-8 h-8') {

@@ -39,6 +39,24 @@ function login($email, $password) {
     $_SESSION['role'] = $user['role'];
     $_SESSION['login_time'] = time();
 
+    // Select active project (PostgreSQL backend)
+    if (function_exists('db_pdo_fetch')) {
+        try {
+            $membership = db_pdo_fetch(
+                "SELECT project_id FROM project_members WHERE user_id = ? ORDER BY id LIMIT 1",
+                array($user['id'])
+            );
+            if ($membership) {
+                $_SESSION['project_id'] = (int)$membership['project_id'];
+            } elseif (!isset($_SESSION['project_id'])) {
+                $project = db_pdo_fetch("SELECT id FROM projects WHERE is_active = true ORDER BY id LIMIT 1");
+                if ($project) $_SESSION['project_id'] = (int)$project['id'];
+            }
+        } catch (Exception $e) {
+            error_log('login project selection: ' . $e->getMessage());
+        }
+    }
+
     session_regenerate_id(true);
 
     return array(
@@ -84,12 +102,15 @@ function getEffectiveUser() {
 
 function isAdmin($user = null) {
     if (!$user) $user = getCurrentUser();
-    return $user && $user['role'] === ROLE_ADMIN;
+    if (!$user || !isset($user['role'])) return false;
+    // Legacy ADMIN plus v2 management roles
+    return in_array($user['role'], array('ADMIN', 'COORDINATOR', 'PROJECT_MANAGER', 'SUPER_ADMIN'), true);
 }
 
 function canViewManagement($user = null) {
     if (!$user) $user = getCurrentUser();
-    return $user && ($user['role'] === ROLE_ADMIN || $user['role'] === ROLE_VIEWER);
+    if (!$user || !isset($user['role'])) return false;
+    return isAdmin($user) || $user['role'] === ROLE_VIEWER;
 }
 
 function requireManagementAccess() {

@@ -18,7 +18,7 @@ CREATE TABLE projects (
 -- 2. USERS TABLE
 -- ============================================
 CREATE TABLE users (
-    id VARCHAR(30) PRIMARY KEY,
+    id VARCHAR(50) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     email VARCHAR(255) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
@@ -33,7 +33,7 @@ CREATE TABLE users (
 CREATE TABLE project_members (
     id SERIAL PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     role VARCHAR(20) NOT NULL CHECK (role IN ('PROJECT_MANAGER', 'COORDINATOR', 'MEMBER', 'VIEWER')),
     viewer_scope VARCHAR(10) DEFAULT NULL CHECK (viewer_scope IS NULL OR viewer_scope IN ('MANAGER', 'USER')),
     created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
@@ -44,8 +44,8 @@ CREATE TABLE project_members (
 -- 4. COORDINATOR_MANAGER TABLE
 -- ============================================
 CREATE TABLE coordinator_manager (
-    coordinator_user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    manager_user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    coordinator_user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    manager_user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
     PRIMARY KEY (coordinator_user_id, manager_user_id)
 );
@@ -54,9 +54,9 @@ CREATE TABLE coordinator_manager (
 -- 5. DAILY NOTES
 -- ============================================
 CREATE TABLE daily_notes (
-    id VARCHAR(30) PRIMARY KEY,
+    id VARCHAR(50) PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     date DATE NOT NULL,
     content TEXT NOT NULL,
     tags TEXT DEFAULT '',
@@ -69,11 +69,11 @@ CREATE TABLE daily_notes (
 -- 6. DAILY STATUSES
 -- ============================================
 CREATE TABLE daily_statuses (
-    id VARCHAR(30) PRIMARY KEY,
+    id VARCHAR(50) PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     date DATE NOT NULL,
-    type VARCHAR(20) NOT NULL CHECK (type IN ('OFFICE', 'REMOTE', 'HOLIDAY', 'SICK')),
+    type VARCHAR(20) NOT NULL CHECK (type IN ('OFFICE', 'REMOTE', 'LEAVE', 'HOLIDAY', 'SICK')),
     note TEXT DEFAULT '',
     created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
 );
@@ -82,9 +82,9 @@ CREATE TABLE daily_statuses (
 -- 7. ATTENDANCES
 -- ============================================
 CREATE TABLE attendances (
-    id VARCHAR(30) PRIMARY KEY,
+    id VARCHAR(50) PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     date DATE NOT NULL,
     present BOOLEAN DEFAULT TRUE,
     note TEXT DEFAULT '',
@@ -95,13 +95,13 @@ CREATE TABLE attendances (
 -- 8. TODOS
 -- ============================================
 CREATE TABLE todos (
-    id VARCHAR(36) PRIMARY KEY,
+    id VARCHAR(50) PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    parent_id VARCHAR(36) DEFAULT NULL REFERENCES todos(id) ON DELETE SET NULL,
+    parent_id VARCHAR(50) DEFAULT NULL REFERENCES todos(id) ON DELETE SET NULL,
     title VARCHAR(255) NOT NULL,
     description TEXT DEFAULT '',
-    creator_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    assigned_to VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    creator_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    assigned_to VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     status VARCHAR(20) NOT NULL DEFAULT 'TODO' CHECK (status IN ('TODO', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')),
     priority VARCHAR(10) NOT NULL DEFAULT 'NORMAL' CHECK (priority IN ('LOW', 'NORMAL', 'HIGH')),
     due_date DATE DEFAULT NULL,
@@ -116,7 +116,7 @@ CREATE TABLE todos (
 CREATE TABLE on_call (
     id SERIAL PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     date DATE NOT NULL,
     created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
     UNIQUE(project_id, date)
@@ -128,7 +128,7 @@ CREATE TABLE on_call (
 CREATE TABLE on_call_team (
     id SERIAL PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
     UNIQUE(project_id, user_id)
 );
@@ -150,23 +150,23 @@ CREATE TABLE holidays (
 -- 12. JIRA TASKS
 -- ============================================
 CREATE TABLE jira_tasks (
-    id VARCHAR(36) PRIMARY KEY,
+    id VARCHAR(50) PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     jira_link TEXT NOT NULL,
     title TEXT NOT NULL,
     priority VARCHAR(10) NOT NULL DEFAULT 'NORMAL' CHECK (priority IN ('LOW', 'NORMAL', 'HIGH')),
-    assigned_to VARCHAR(30) DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
+    assigned_to VARCHAR(50) DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
     assigned_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')),
     created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
-    created_by VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE
+    created_by VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE
 );
 
 -- ============================================
 -- 13. EVALUATION PERIODS
 -- ============================================
 CREATE TABLE evaluation_periods (
-    id VARCHAR(36) PRIMARY KEY,
+    id VARCHAR(50) PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
     start_date DATE NOT NULL,
@@ -190,10 +190,10 @@ CREATE TABLE evaluation_criteria (
 -- 15. EVALUATIONS
 -- ============================================
 CREATE TABLE evaluations (
-    id VARCHAR(36) PRIMARY KEY,
+    id VARCHAR(50) PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    user_id VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    period_id VARCHAR(36) NOT NULL REFERENCES evaluation_periods(id) ON DELETE CASCADE,
+    user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period_id VARCHAR(50) NOT NULL REFERENCES evaluation_periods(id) ON DELETE CASCADE,
     scores TEXT NOT NULL,
     notes TEXT DEFAULT '',
     evaluated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NULL,

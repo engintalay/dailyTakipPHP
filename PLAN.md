@@ -1,14 +1,31 @@
 # dailyTakip v2 — Çoklu Proje & PostgreSQL Geçiş Planı
 
-> **Son Güncelleme:** 27 Ekim 2026
+> **Son Güncelleme:** 28 Ekim 2026
 > 
-> **Durum:** ✅ PostgreSQL şeması ve PDO wrapper hazır, migration scripti hazır
+> **Durum:** ✅ PostgreSQL şeması + PDO katmanı + uygulama entegrasyonu hazır
 > 
-> **Yapılacaklar:**
-> - PostgreSQL servisini başlat
-> - `./db_init.sh` ile veritabanını oluştur
+> **Bu aşamada yapılanlar:**
+> - `includes/db.php` artık backend seçici: `DB_TYPE=pgsql` ise PDO adapter,
+>   aksi halde eski JSON backend (`includes/db_json.php`).
+> - Eski fonksiyon imzaları (`getDailyNotes()`, `createUser()` vb.) PDO ile korundu.
+> - `includes/config.php` root `config.php`'yi kullanıyor (tek konfigürasyon).
+> - Legacy değer eşlemeleri: `ADMIN→COORDINATOR`, todo `DONE↔COMPLETED`,
+>   jira `ASSIGNED↔IN_PROGRESS`, `DONE↔COMPLETED`.
+> - Migration scripti: eksik `id` alanları, `due_date`/`assigned_at` NULL
+>   dönüşümleri ve `evaluated_at` koruması düzeltildi.
+> - `daily_statuses.type` CHECK listesine `LEAVE` eklendi (şema).
+> 
+> **Sunucuda yapılacaklar (kullanıcı):**
+> - Mevcut DB daha önce oluşturulduysa: `ALTER TABLE daily_statuses DROP CONSTRAINT
+>   daily_statuses_type_check; ALTER TABLE daily_statuses ADD CONSTRAINT
+>   daily_statuses_type_check CHECK (type IN ('OFFICE','REMOTE','LEAVE','HOLIDAY','SICK'));`
+>   (veya DB'yi sıfırdan `./db_init.sh` ile kur)
 > - `php migrate_to_postgres.php` ile JSON verilerini aktar
-> - `config.php` ve `includes/db.php` dosyalarını güncelle
+> 
+> **Sonraki geliştirme adımları:**
+> - Proje seçici UI + kullanıcı/proje bazlı erişim filtreleri (`getAllUsers` şu an global)
+> - Süper Admin paneli (proje/kullanıcı/rol yönetimi)
+> - Viewer scope'un ekranlara yansıtılması
 
 ## 1. Amaç
 
