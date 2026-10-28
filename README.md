@@ -1,0 +1,359 @@
+# dailyTakip v2
+
+Ekip daily takip sistemi: günlük notlar, durum takibi, katılım, todo işler, nöbet, Jira işleri ve personel değerlendirme. **v2 ile birlikte PostgreSQL tabanına ve çoklu proje yapısına geçilmiştir.**
+
+---
+
+## İçindekiler
+
+1. [Özellikler](#1-özellikler)
+2. [Mimari](#2-mimari)
+3. [Gereksinimler](#3-gereksinimler)
+4. [Kurulum](#4-kurulum)
+   - [4.1 Veritabanı oluşturma](#41-veritabanı-oluşturma-db_initsh)
+   - [4.2 JSON → PostgreSQL migration](#42-json--postgresql-migration-migrate_runphp)
+   - [4.3 Yapılandırma (config.php)](#43-yapılandırma-configphp)
+   - [4.4 Apache / PHP ayarları](#44-apache--php-ayarları)
+5. [Kullanım](#5-kullanım)
+   - [5.1 Roller ve yetkiler](#51-roller-ve-yetkiler)
+   - [5.2 Ekranlar](#52-ekranlar)
+   - [5.3 Çoklu proje](#53-çoklu-proje)
+6. [CLI Scriptleri](#6-cli-scriptleri)
+   - [6.1 `migrate_run.php` — Güvenli migration](#61-migrate_runphp--güvenli-migration)
+   - [6.2 `add_user_cli.php` — Konsoldan kullanıcı ekleme](#62-add_user_cliphp--konsoldan-kullanıcı-ekleme)
+   - [6.3 `status.php` — Sistem durum raporu](#63-statusphp--sistem-durum-raporu)
+7. [Sorun Giderme](#7-sorun-giderme)
+8. [Güvenlik Notları](#8-güvenlik-notları)
+9. [Dosya Yapısı](#9-dosya-yapısı)
+
+---
+
+## 1. Özellikler
+
+- **Günlük notlar** — kullanıcı bazlı, tarih aralıklı not girişi ve görüntüleme
+- **Durum takibi** — ofis / uzaktan / izin / raporlu durumları
+- **Katılım** — günlük katılım kaydı
+- **Todo işler** — görev oluşturma, atama, alt görev ve durum takibi
+- **Nöbet** — nöbet ekibi ve tarih bazlı nöbet ataması
+- **Jira işleri** — iş takibi (ASSIGNED / IN_PROGRESS / COMPLETED)
+- **Personel değerlendirme** — dönem, kriter ve puanlama
+- **Çoklu proje** — tek veritabanında projeler arası veri izolasyonu
+- **Rol tabanlı yetkilendirme** — hiyerarşik roller, proje bazlı üyelik
+- **Karanlık mod**, mobil uyumlu arayüz, CSRF korumalı formlar
+
+## 2. Mimari
+
+| Katman | v1 | v2 (güncel) |
+|---|---|---|
+| Depolama | JSON dosyaları (`data/*.json`) | **PostgreSQL** |
+| Erişim | Doğrudan dosya I/O | `includes/db_pdo.php` (PDO) |
+| Roller | ADMIN / MEMBER / VIEWER | SUPER_ADMIN → PROJECT_MANAGER → COORDINATOR → MEMBER / VIEWER |
+| Proje | Tek | Çoklu (`projects`, `project_members`) |
+
+**Backend seçici:** `includes/db.php` içinde `DB_TYPE` kontrol edilir:
+
+- `DB_TYPE = 'pgsql'` → PDO/PostgreSQL (`db_pdo.php` + adapter) — **güncel ve desteklenen yol**
+- `DB_TYPE` başka → eski JSON backend (`includes/db_json.php`) — yalnızca geri dönüş yedeği
+
+Uygulama kodu (sayfalar, API) her zaman eski fonksiyon imzalarını kullanır (`getUserByEmail()`, `getDailyNotes()` vb.); adapter bu fonksiyonları PDO'ya yönlendirir. Legacy roller otomatik eşlenir:
+
+- `ADMIN` → `COORDINATOR`
+- Todo `DONE` ↔ `COMPLETED`
+- Jira `ASSIGNED` ↔ `IN_PROGRESS`, `DONE` ↔ `COMPLETED`
+
+## 3. Gereksinimler
+
+- **PHP 7.x / 8.x** (test edilen: 7.3.33) — `pdo_pgsql` eklentisi zorunlu
+- **PostgreSQL** 9.2+ (test edilen: 15)
+- **Apache** (veya benzeri) + `mod_php` — CLI ve web PHP'sinin **aynı** `pdo_pgsql` eklentisine sahip olması gerekir
+
+## 4. Kurulum
+
+### 4.1 Veritabanı oluşturma (`db_init.sh`)
+
+Veritabanını, DB kullanıcısını ve tabloları tek adımda oluşturur:
+
+```bash
+cd /var/www/html/dailyTakip
+sudo ./db_init.sh
+```
+
+Script sorar/ortam değişkeninden alır:
+
+| Değişken | Varsayılan | Açıklama |
+|---|---|---|
+| `DB_NAME` | `dailytakip` | Veritabanı adı |
+| `DB_USER` | `dailytakip_user` | DB kullanıcı adı |
+| `DB_PASS` | (sorulur / rastgele) | DB parolası |
+| `PROJECT_NAME` | `Kovuşturma` | İlk proje adı |
+| `PROJECT_SLUG` | `kovusturma` | İlk proje slug'ı |
+
+```bash
+# Örnek: parolayı elle vererek
+sudo DB_PASS='guvenli-parola' ./db_init.sh
+```
+
+Çıktıda yazılan parolayı `config.php`'ye girmeyi unutmayın.
+
+### 4.2 JSON → PostgreSQL migration (`migrate_run.php`)
+
+Eski JSON verilerini (varsa) kontrollü biçimde aktarır. **7 aşamalı**: ön kontrol → JSON yedeği → `pg_dump` yedeği → aktarım → doğrulama.
+
+```bash
+# Önce sadece kontrol (hiçbir şey değiştirmez)
+php migrate_run.php --dry-run
+
+# Gerçek migration (yedekleri otomatik alır)
+php migrate_run.php
+```
+
+- Yedekler `backups/<tarih>/` altına yazılır (JSON kopyası + `pg_dump`).
+- Migration **idempotent**tir: aynı veriyi tekrar çalıştırmak çoğaltmaz, mevcut kayıtları atlar.
+- Geçersiz referanslar (ör. silinmiş kullanıcıya ait nöbet ataması) atlanır ve raporlanır.
+
+### 4.3 Yapılandırma (`config.php`)
+
+```php
+define('DB_TYPE', 'pgsql');        // PostgreSQL backend
+define('DB_HOST', '127.0.0.1');
+define('DB_PORT', 5432);
+define('DB_NAME', 'dailytakip');
+define('DB_USER', 'dailytakip_user');
+define('DB_PASS', '...');          // db_init.sh çıktısındaki parola
+```
+
+> ⚠️ `config.php` web kök dizininde duruyor. `.htaccess` ile erişime kapalı olduğundan emin olun (bkz. [Güvenlik Notları](#8-güvenlik-notları)).
+
+### 4.4 Apache / PHP ayarları
+
+Web tarafı PHP'sinin `pdo_pgsql` eklentisi **kurulu olmalıdır**. Doğrulama:
+
+```bash
+# CLI
+php -r 'var_dump(extension_loaded("pdo_pgsql"));'
+
+# Web (tarayıcıda geçici bir dosya ile)
+echo '<?php var_dump(extension_loaded("pdo_pgsql"));' > /var/www/html/dailyTakip/_t.php
+# tarayıcıdan aç, sonra silin
+```
+
+Eksikse (CentOS/RHEL + Remi):
+
+```bash
+sudo yum install php-pgsql --enablerepo='remi*'
+sudo systemctl restart httpd
+```
+
+Farklı PHP kurulumu varsa (ör. CLI `php73-*` SCL, Apache farklı paket), `.so` dosyaları paylaşılabilir:
+
+```bash
+rpm -ql php73-php-pgsql | grep '\.so'
+# Çıkan yollar:
+echo 'extension=/opt/remi/php73/root/usr/lib64/php/modules/pgsql.so' | sudo tee /etc/php.d/20-pgsql.ini
+echo 'extension=/opt/remi/php73/root/usr/lib64/php/modules/pdo_pgsql.so' | sudo tee /etc/php.d/30-pdo_pgsql.ini
+sudo systemctl restart httpd
+```
+
+## 5. Kullanım
+
+### 5.1 Roller ve yetkiler
+
+```
+SUPER_ADMIN      → idari: Proje Yönetimi + Kullanıcı Yönetimi (diğer ekranlar gizli)
+    └── PROJECT_MANAGER   → proje genelinde yönetim (takip + raporlar + değerlendirme)
+            └── COORDINATOR  → ekip koordinasyonu, yönetim ekranları
+                    └── MEMBER     → günlük kullanım (not, durum, todo, kendi verileri)
+                    └── VIEWER     → salt okunur
+```
+
+| Ekran | SUPER_ADMIN | PROJECT_MANAGER | COORDINATOR | MEMBER | VIEWER |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Proje Yönetimi | ✔ | – | – | – | – |
+| Kullanıcı Yönetimi | ✔ | – | – | – | – |
+| Dashboard / Daily / Durum / Todo / Nöbet | – | ✔ | ✔ | ✔ | ✔ |
+| Jira / Tatiller / Değerlendirme / Raporlar | – | ✔ | ✔ | – | – |
+
+Roller **iki katmanlıdır**:
+
+- `users.global_role` — kullanıcının global rolü
+- `project_members.role` — kullanıcının **o proje içindeki** rolü (üyelik)
+
+SUPER_ADMIN üye olarak eklenmez; sistemin tamamında (tüm projelerde) yetkilidir.
+
+### 5.2 Ekranlar
+
+| Ekran | Yol | Açıklama |
+|---|---|---|
+| Dashboard | `index.php` | Günlük özet: durumlar, notlar, katılım |
+| Daily Notlar | `pages/daily.php` | Not ekleme / listeleme / arama |
+| Todo İşler | `pages/todos.php` | Görevler, atamalar, alt görevler |
+| Durum Takibi | `pages/status.php` | Ofis/uzaktan/izin durumları |
+| Ekip Takvimi | `pages/team-status.php` | Tüm ekibin takvimi |
+| Nöbet Takvimi | `pages/oncall.php` | Nöbet ekibi + atamalar |
+| Katılım | `pages/attendance.php` | Katılım kayıtları |
+| Arama | `pages/search.php` | Not / görev arama |
+| Proje Yönetimi | `pages/admin/projects.php` | Proje oluştur, üye ekle/rol ata (SUPER_ADMIN) |
+| Kullanıcı Yönetimi | `pages/admin/users.php` | Kullanıcı oluştur, rol ata (SUPER_ADMIN) |
+| Tatiller | `pages/admin/holidays.php` | Proje / global tatil günleri |
+| Jira İşleri | `pages/admin/jira-tasks.php` | İş listesi ve durumları |
+| Değerlendirme | `pages/admin/evaluations.php` | Dönem, kriter, puanlama |
+
+### 5.3 Çoklu proje
+
+- Kullanıcı giriş yaptığında ilk üyeliğine göre aktif proje seçilir.
+- Üyesi olduğu birden fazla proje varsa **sol menüde proje seçici** görünür; seçim `api/switch-project.php` ile yapılır (üyelik doğrulanır).
+- SUPER_ADMIN üye olmasa da **tüm aktif projeler** arasında geçiş yapabilir.
+- Her veri kaydı (`daily_notes`, `todos`, `on_call` ...) `project_id` ile izole edilir; bir projenin verisi başka projede görünmez.
+
+## 6. CLI Scriptleri
+
+Tüm CLI scriptleri web'den erişilemez; yalnızca komut satırından çalışır (`php_sapi_name() !== 'cli'` kontrolü vardır).
+
+### 6.1 `migrate_run.php` — Güvenli migration
+
+```bash
+php migrate_run.php [--dry-run] [--skip-db-backup]
+```
+
+| Seçenek | Açıklama |
+|---|---|
+| `--dry-run` | Sadece ön kontrol; hiçbir şey değiştirmez, yedek almaz |
+| `--skip-db-backup` | `pg_dump` yedeğini atlar (önerilmez) |
+
+Aşamalar: (1) DB bağlantısı + tablo kontrolü, (2) JSON dosya bütünlüğü, (3) JSON yedeği, (4) `pg_dump` yedeği, (5) veri aktarımı, (6) doğrulama (JSON vs DB sayıları), (7) özet.
+
+### 6.2 `add_user_cli.php` — Konsoldan kullanıcı ekleme
+
+İnteraktif konsol scripti; bilgileri sırayla sorar.
+
+```bash
+php add_user_cli.php
+```
+
+Menü:
+
+```
+1) Yeni kullanıcı ekle
+2) Mevcut kullanıcıyı projeye ekle / rol ata
+3) Projeyi ve üye sayısını göster
+4) Çıkış
+```
+
+**Yeni kullanıcı ekleme** akışı: Ad Soyad → E-posta (tekrar kontrol edilir) → Şifre (gizli giriş, iki kez, min 6 karakter) → Rol → (SUPER_ADMIN dışındaysa) Proje seçimi → özet + onay.
+
+- **Tüm roller eklenebilir**: SUPER_ADMIN, PROJECT_MANAGER, COORDINATOR, MEMBER, VIEWER.
+- Şifleme `password_hash` (bcrypt, cost 12) ile yapılır.
+- Rol MEMBER/VIEWER/COORDINATOR/PROJECT_MANAGER ise kullanıcı seçilen projeye üye olarak eklenir; SUPER_ADMIN ise üye yapılmaz.
+- **Seçenek 2** ile mevcut bir kullanıcı başka bir projeye eklenebilir veya rolü güncellenebilir (mevcut üyelik varsa `UPDATE`, yoksa `INSERT`).
+
+Çıktı örneği:
+
+```
+=== dailyTakip - Kullanıcı Ekleme (CLI) ===
+
+Ne yapmak istiyorsunuz?
+  1) Yeni kullanıcı ekle
+  2) Mevcut kullanıcıyı projeye ekle / rol ata
+  3) Projeyi ve üye sayısını göster
+  4) Çıkış
+Secim (1-4) [1]: 1
+Ad Soyad: Ayşe Yılmaz
+E-posta: ayse@ornek.com
+Sifre (gizli giris):
+Sifre (tekrar):
+Rol
+  1) Super Admin (idari - proje yönetimi + kullanıcı yönetimi)
+  2) Proje Yöneticisi
+  3) Koordinatör
+  4) Kullanıcı
+  5) Salt Okunur
+Secim (1-5) [4]: 4
+Hangi projeye eklensin?
+  1) Kovuşturma (kovusturma)
+Secim (1-1) [1]: 1
+
+--- Özet ---
+  Ad     : Ayşe Yılmaz
+  E-posta: ayse@ornek.com
+  Rol    : Kullanıcı
+  Proje  : Kovuşturma (kovusturma)
+Onaylıyor musunuz? (e/h) [e]: e
+
+✓ Kullanıcı oluşturuldu: Ayşe Yılmaz (id=cm...)
+  Proje üyeliği eklendi (rol: MEMBER)
+```
+
+> **Not:** İlk SUPER_ADMIN hesabını bu scriptle oluşturabilirsiniz. DB'nin `pgsql` backend'ine bağlı olduğundan sunucuda (veya DB erişimi olan makinede) çalıştırın.
+
+### 6.3 `status.php` — Sistem durum raporu
+
+Hangi backend'in aktif olduğunu ve veri sayılarını gösterir:
+
+```bash
+php status.php
+```
+
+Çıktı:
+
+- Backend (PostgreSQL / JSON) + bağlantı bilgisi
+- Tablo bazında kayıt sayıları (users, daily_notes, todos ...)
+- Aktif projeler
+- JSON dosyalarının son yazılma zamanı (migration sonrası **değişmemiş** olmalı)
+
+**Doğrulama yöntemi:** `php status.php` → web'den bir not ekle → tekrar `php status.php`. JSON dosyası zamanı sabit kalmalı, ilgili tablo sayısı artmalıdır.
+
+## 7. Sorun Giderme
+
+| Belirti | Sebep | Çözüm |
+|---|---|---|
+| `could not find driver` (web'de) | Apache PHP'sinde `pdo_pgsql` yok | [4.4](#44-apache--php-ayarları) — web ve CLI PHP'nin eklentisi aynı olmalı |
+| `could not find driver` (CLI'da) | CLI PHP farklı kurulum | `php -r 'var_dump(extension_loaded("pdo_pgsql"));'` → eksikse ilgili paket |
+| `invalid input syntax for type boolean: ""` | Boş string boolean sütuna bind edildi | İlgili fonksiyonda `$var ? 1 : 0` dönüşümü |
+| Foreign key ihlali (`on_call_user_id_fkey`) | JSON'da silinmiş kullanıcıya referans | Migration atlar; elle temizleyin veya `add_user_cli.php` ile kullanıcı ekleyin |
+| Sayfa 404 ama dosya var | Mount/sync gecikmesi veya Apache DocumentRoot farklı | Sunucuda `ls -la <dosya>`; `httpd -S` ile vhost kontrolü |
+| `config.php` düz metin servis ediliyor | Başındaki `<?php` etiketi kaybolmuş | Etiketi geri koyun + parolayı değiştirin |
+| Sayfa proje yönetimine yönlendiriyor | Kullanıcı SUPER_ADMIN ve başka sayfada | SUPER_ADMIN yalnızca Proje/Kullanıcı Yönetimi + Profil görür |
+
+## 8. Güvenlik Notları
+
+- **`config.php` DB parolası içerir.** Web kökünde olduğu için `.htaccess` (`Require all denied`) ile korunmalıdır; erişilebilirliğini düzenli kontrol edin.
+- Tüm formlar **CSRF token** ile korunur; API uçları `verifyCsrfToken()` kontrolü yapar.
+- Şifreler `password_hash()` (bcrypt, cost 12) ile saklanır; düz metin yoktur.
+- Oturum süresi `SESSION_LIFETIME` (varsayılan 30 gün) ile sınırlıdır; `auth.php`'de ayrıca 1 günlük hareketsizlik kontrolü vardır.
+- Parola değişikliği yapıldıysa eski parola hiçbir yerde (log, yedek metni) tutulmamalıdır.
+
+## 9. Dosya Yapısı
+
+```
+dailyTakip/
+├── index.php                  # Dashboard
+├── login.php                  # Giriş
+├── config.php                 # Yapılandırma (DB, roller, limitler)
+├── schema_v2.sql              # PostgreSQL şeması
+├── db_init.sh                 # DB + kullanıcı + tablo oluşturma
+├── migrate_run.php            # Güvenli migration runner (CLI)
+├── migrate_to_postgres.php    # Migration adımları (migrate_run.php çağırır)
+├── add_user_cli.php           # Konsoldan kullanıcı ekleme (CLI)
+├── status.php                 # Durum raporu (CLI)
+├── backups/                   # Migration yedekleri (JSON + pg_dump)
+├── data/                      # v1 JSON verileri (salt okunur yedek)
+├── includes/
+│   ├── config.php             # Root config'i include eder
+│   ├── auth.php               # Oturum, roller, requireSuperAdmin() vb.
+│   ├── functions.php          # Yardımcı fonksiyonlar (flash, escapeHtml ...)
+│   ├── models.php             # Uygulama model katmanı
+│   ├── db.php                 # Backend seçici + PDO adapter (eski imzalar)
+│   ├── db_pdo.php             # PDO/PostgreSQL katmanı
+│   ├── db_json.php            # Eski JSON backend (geri dönüş)
+│   ├── header.php             # Layout: nav, proje seçici, rol bazlı görünürlük
+│   └── footer.php
+├── api/                       # AJAX uçları (logout, switch-project, impersonate ...)
+├── pages/                     # Uygulama ekranları
+│   ├── admin/                 # Yönetim ekranları (projects, users, holidays ...)
+│   └── ...
+└── assets/                    # CSS, JS, ikonlar
+```
+
+---
+
+**Sürüm:** 2.0.0 · **PHP:** 7.x/8.x · **Veritabanı:** PostgreSQL 9.2+
