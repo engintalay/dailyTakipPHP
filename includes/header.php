@@ -13,6 +13,18 @@ $isAdmin = isAdmin($user);
 $canViewManagement = canViewManagement($user);
 $csrfToken = generateCsrfToken();
 
+// Active project selector (PostgreSQL backend, multi-project)
+$accessibleProjects = function_exists('getAccessibleProjects') ? getAccessibleProjects() : array();
+$activeProjectId = isset($_SESSION['project_id']) ? (int)$_SESSION['project_id'] : 0;
+$activeProjectName = '';
+foreach ($accessibleProjects as $p) {
+    if ((int)$p['id'] === $activeProjectId) {
+        $activeProjectName = $p['name'];
+        break;
+    }
+}
+$showProjectSelector = count($accessibleProjects) > 1;
+
 $pageTitle = isset($pageTitle) ? $pageTitle . ' - ' . APP_NAME : APP_NAME;
 $currentPath = $_SERVER['REQUEST_URI'];
 ?>
@@ -66,6 +78,24 @@ $currentPath = $_SERVER['REQUEST_URI'];
                     dailyTakip
                 </a>
                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Ekip Takip Sistemi</p>
+                <?php if ($showProjectSelector): ?>
+                <form method="POST" action="<?php echo APP_URL; ?>api/switch-project.php" class="mt-3">
+                    <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+                    <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Proje</label>
+                    <select name="project_id" onchange="this.form.submit()"
+                            class="w-full text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white px-2 py-1.5 focus:ring-2 focus:ring-blue-500">
+                        <?php foreach ($accessibleProjects as $p): ?>
+                        <option value="<?php echo (int)$p['id']; ?>" <?php echo ((int)$p['id'] === $activeProjectId) ? 'selected' : ''; ?>>
+                            <?php echo escapeHtml($p['name']); ?>
+                        </option>
+                        <?php endforeach; ?>
+                    </select>
+                </form>
+                <?php elseif ($activeProjectName !== ''): ?>
+                <p class="mt-3 text-xs font-medium text-gray-500 dark:text-gray-400">
+                    Proje: <span class="text-gray-800 dark:text-gray-200"><?php echo escapeHtml($activeProjectName); ?></span>
+                </p>
+                <?php endif; ?>
             </div>
 
             <!-- Navigation -->
@@ -113,6 +143,12 @@ $currentPath = $_SERVER['REQUEST_URI'];
                 <div class="pt-3 pb-1">
                     <p class="px-3 text-xs font-semibold uppercase text-gray-400 dark:text-gray-500">Yönetim</p>
                 </div>
+                <?php if (function_exists('db_pdo_get_all_projects')): ?>
+                <a href="<?php echo APP_URL; ?>pages/admin/projects.php"
+                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'admin/projects.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                    <span class="text-base">📁</span> Proje Yönetimi
+                </a>
+                <?php endif; ?>
                 <a href="<?php echo APP_URL; ?>pages/admin/users.php"
                    class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'admin/users.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
                     <span class="text-base">👥</span> Kullanıcılar
@@ -212,6 +248,20 @@ $currentPath = $_SERVER['REQUEST_URI'];
                 <div class="p-5 border-b border-gray-200 dark:border-gray-700">
                     <a href="<?php echo APP_URL; ?>index.php" class="text-xl font-bold text-gray-900 dark:text-white">dailyTakip</a>
                     <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Ekip Takip Sistemi</p>
+                    <?php if ($showProjectSelector): ?>
+                    <form method="POST" action="<?php echo APP_URL; ?>api/switch-project.php" class="mt-3">
+                        <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Proje</label>
+                        <select name="project_id" onchange="this.form.submit()"
+                                class="w-full text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white px-2 py-1.5 focus:ring-2 focus:ring-blue-500">
+                            <?php foreach ($accessibleProjects as $p): ?>
+                            <option value="<?php echo (int)$p['id']; ?>" <?php echo ((int)$p['id'] === $activeProjectId) ? 'selected' : ''; ?>>
+                                <?php echo escapeHtml($p['name']); ?>
+                            </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </form>
+                    <?php endif; ?>
                 </div>
                 <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
                     <a href="<?php echo APP_URL; ?>index.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'index.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📊</span> Dashboard</a>
@@ -224,6 +274,9 @@ $currentPath = $_SERVER['REQUEST_URI'];
                     <a href="<?php echo APP_URL; ?>pages/search.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'search.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🔍</span> Arama</a>
                     <?php if ($canViewManagement): ?>
                     <div class="pt-3 pb-1"><p class="px-3 text-xs font-semibold uppercase text-gray-400">Yönetim</p></div>
+                    <?php if (function_exists('db_pdo_get_all_projects')): ?>
+                    <a href="<?php echo APP_URL; ?>pages/admin/projects.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/projects.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📁</span> Proje Yönetimi</a>
+                    <?php endif; ?>
                     <a href="<?php echo APP_URL; ?>pages/admin/users.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/users.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>👥</span> Kullanıcılar</a>
                     <a href="<?php echo APP_URL; ?>pages/admin/holidays.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/holidays.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🎉</span> Tatiller</a>
                     <a href="<?php echo APP_URL; ?>pages/admin/evaluations.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/evaluations.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📝</span> Personel Değerlendirme</a>

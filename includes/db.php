@@ -211,6 +211,16 @@ function changePassword($userId, $currentPassword, $newPassword) {
     return updateUser($userId, array('password' => $newPassword));
 }
 
+function getAccessibleProjects($userId = null) {
+    if ($userId === null) {
+        $userId = isset($_SESSION['user_id']) ? $_SESSION['user_id'] : null;
+    }
+    if (!$userId || !function_exists('db_pdo_get_accessible_projects')) {
+        return array();
+    }
+    return db_pdo_get_accessible_projects($userId);
+}
+
 /* --------------------------- daily notes --------------------------- */
 
 function getDailyNotes($filters = array()) {
