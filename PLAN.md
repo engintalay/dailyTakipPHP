@@ -1,7 +1,14 @@
-# dailyTakip v2 — Çoklu Proje & MySQL Geçiş Planı
+# dailyTakip v2 — Çoklu Proje & PostgreSQL Geçiş Planı
 
-> Bu belge yalnızca planlama amaçlıdır. Kodlama, proje yeni makineye kopyalanıp
-> PHP/MySQL bilgileri paylaşıldıktan sonra başlayacaktır.
+> **Son Güncelleme:** 27 Ekim 2026
+> 
+> **Durum:** ✅ PostgreSQL şeması ve PDO wrapper hazır, migration scripti hazır
+> 
+> **Yapılacaklar:**
+> - PostgreSQL servisini başlat
+> - `./db_init.sh` ile veritabanını oluştur
+> - `php migrate_to_postgres.php` ile JSON verilerini aktar
+> - `config.php` ve `includes/db.php` dosyalarını güncelle
 
 ## 1. Amaç
 
