@@ -14,7 +14,7 @@ Options -Indexes
     </IfModule>
 </FilesMatch>
 
-<FilesMatch "^(migrate|migrate_run|migrate-evaluations|migrate_to_postgres|seed|add_user_cli|status|check_notes|phpinfo_test|alter_columns)\.php$">
+<FilesMatch "^(migrate|migrate_run|migrate-evaluations|migrate_to_postgres|seed|add_user_cli|check_user_cli|status|check_notes|phpinfo_test|alter_columns)\.php$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

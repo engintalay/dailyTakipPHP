@@ -399,7 +399,7 @@ function db_pdo_delete_user($id) {
 
 function db_pdo_get_coordinator_team($coordinatorId) {
     $sql = "
-        SELECT u.*, cm.created AS joined_at
+        SELECT u.*, cm.created_at AS joined_at
         FROM coordinator_manager cm
         JOIN users u ON u.id = cm.manager_user_id
         WHERE cm.coordinator_user_id = :cid
