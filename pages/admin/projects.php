@@ -263,7 +263,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Stay on the same project tab after an action
         if (!empty($_POST['redirect_to'])) {
-            header('Location: ' . $_POST['redirect_to']);
+            $to = $_POST['redirect_to'];
+            // Yalnizca yerel yonlendirme (acik yonlendirme / header injection korumasi)
+            if (strpos($to, "\n") !== false || strpos($to, "\r") !== false
+                || preg_match('#^(?:[a-z]+://|//)#i', $to)) {
+                $to = APP_URL . 'pages/admin/projects.php';
+            } elseif (stripos($to, APP_URL . 'pages/admin/') === 0) {
+                // zaten tam yol
+            } elseif (strpos($to, '/') !== 0) {
+                // goreli yol: pages/admin/ altindan baslat
+                $to = APP_URL . 'pages/admin/' . $to;
+            } else {
+                $to = APP_URL . 'pages/admin/projects.php';
+            }
+            header('Location: ' . $to);
             exit;
         }
     }
@@ -338,7 +351,7 @@ $roleLabels = array(
     'VIEWER' => 'Salt Okunur'
 );
 
-$redirect = urlencode('projects.php?project_id=' . $selectedProjectId);
+$redirect = 'projects.php?project_id=' . $selectedProjectId;
 
 function pm_escape($s) { return htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); }
 ?>

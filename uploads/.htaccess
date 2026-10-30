@@ -1,0 +1,8 @@
+# Dizin listeleme kapali - dosya listesi gorunmez
+Options -Indexes
+
+# Klasore dogrudan girildiginde ana sayfaya yonlendirilir
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^$ /dailyTakip/ [R=302,L]
+</IfModule>

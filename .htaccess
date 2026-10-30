@@ -1,0 +1,35 @@
+# dailyTakip - Ana dizin kurallari
+# Dizin listeleme kapali: klasor URL ile acildiginda dosya listesi gorunmez
+
+Options -Indexes
+
+# Hassas dosyalar web'den erisilemez (CLI scriptleri, semalar, yedekler, config)
+<FilesMatch "\.(sql|sh|log|bak|dump|orig|rej)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<FilesMatch "^(migrate|migrate_run|migrate-evaluations|migrate_to_postgres|seed|add_user_cli|status|check_notes|phpinfo_test|alter_columns)\.php$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<Files "config.php">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</Files>

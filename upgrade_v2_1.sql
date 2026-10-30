@@ -1,12 +1,20 @@
 -- ============================================
 -- dailyTakip v2.1 upgrade
 -- Kullanim: sudo -u postgres psql -d dailytakip -f upgrade_v2_1.sql
+-- PostgreSQL 9.2+ uyumlu (IF NOT EXISTS'siz ALTER)
 -- ============================================
 
 -- 1) Kullanici tipi (programci / analist / diger)
 --    Mevcut tum kayitlar PROGRAMMER olarak isaretlenir.
-ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS user_type VARCHAR(20) DEFAULT 'PROGRAMMER';
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'users' AND column_name = 'user_type'
+    ) THEN
+        ALTER TABLE users ADD COLUMN user_type VARCHAR(20) DEFAULT 'PROGRAMMER';
+    END IF;
+END $$;
 
 DO $$
 BEGIN
