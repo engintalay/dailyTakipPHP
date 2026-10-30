@@ -220,14 +220,14 @@ SUPER_ADMIN üye olarak eklenmez; sistemin tamamında (tüm projelerde) yetkilid
 
 ### 5.4 Koordinatör ekipleri ve değerlendirmeler
 
-**Koordinatör ekip kurabilir** (`pages/admin/projects.php`):
+**Koordinatör ekip ekranı — Ekip Yönetimi** (`pages/admin/team.php`):
 
-- Koordinatör, **COORDINATOR rolü olduğu projeleri** görür; proje oluşturup/pasifleştiremez, rol atayamaz.
-- **Programcı ekleme**: yalnızca `user_type = PROGRAMMER` olan kullanıcıları ekleyebilir; eklenen kullanıcı otomatik olarak koordinatörün ekibine atanır (`coordinator_manager`).
-- **Yeni programcı oluşturma**: ad, e-posta, şifre ile doğrudan ekibe kullanıcı açabilir (tipi otomatik `PROGRAMMER`, rolü `MEMBER`).
-- Üye tablosundaki **Ekip** sütunundan ekibe kullanıcı ekleyip çıkarabilir; yalnızca kendi ekibindekileri projeden çıkarabilir.
-
-**SUPER_ADMIN** ise Ekip sütunundaki açılır menüyle her üyeyi bir koordinatöre bağlayabilir.
+- Koordinatör, sol menüde **Yönetim → Ekip Yönetimi** ekranını görür (aktif projede COORDINATOR rolü yoksa giremez).
+- **Programcı ekleme**: sisteme kayitli `user_type = PROGRAMMER` kullanıcıları ekibine ekler; başka koordinatöre bağlı kullanıcılar listelenmez/alınamaz. Proje üyesi değilse otomatik projeye de MEMBER olarak eklenir.
+- **Yeni programcı oluşturma**: ad, e-posta, şifre ile yerinden hesap açar (tipi otomatik `PROGRAMMER`, rolü `MEMBER`); kullanıcı otomatik ekibe ve projeye eklenir.
+- Ekip listesindeki işlemler: **Projeye Ekle** (ekipte olup projede olmayan), **Ekipten Çıkar** (üyelik kalır), **Projeden Çıkar** (hem üyelik hem ekip bağlantısı silinir).
+- Tüm işlemler sunucu tarafında doğrulanır: koordinatör yalnızca kendi ekibindeki kullanıcıları çıkarabilir, ekip dışı kullanıcı ekleyemez.
+- `pages/admin/projects.php` (Proje Yönetimi) artık **yalnızca SUPER_ADMIN**; koordinatör girmeye çalışırsa Ekip Yönetimi'ne yönlendirilir. SUPER_ADMIN üye tablosundaki **Ekip** sütunundaki açılır menüyle her üyeyi bir koordinatöre bağlayabilir.
 
 **Değerlendirme ekranları**:
 

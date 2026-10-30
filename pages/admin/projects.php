@@ -10,9 +10,14 @@ $currentUser = requireLogin();
 $isAdmin = isSuperAdmin($currentUser); // SUPER_ADMIN: tum yetkiler
 $myCoordinatorProjects = getCoordinatorProjects($currentUser['id']);
 
-// SUPER_ADMIN degil ve hicbir projede koordinator degilse bu sayfaya giremez
-if (!$isAdmin && empty($myCoordinatorProjects)) {
-    header('Location: ' . APP_URL . 'index.php');
+// Proje geneli yonetim yalnizca SUPER_ADMIN.
+// KOORDINATOR kendi ekip yonetimi ekranina yonlendirilir.
+if (!$isAdmin) {
+    if (!empty($myCoordinatorProjects)) {
+        header('Location: ' . APP_URL . 'pages/admin/team.php');
+    } else {
+        header('Location: ' . APP_URL . 'index.php');
+    }
     exit;
 }
 
