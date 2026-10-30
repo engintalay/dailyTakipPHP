@@ -9,9 +9,10 @@ require_once __DIR__ . '/../../includes/models.php';
 
 $currentUser = requireAdminAccess();
 
-// Kriter ekleme/silme: SUPER_ADMIN / PROJE YONETICISI (koordinator yalnizca gorur)
+// Kriter ekleme/silme: SUPER_ADMIN / PROJE YONETICISI / KOORDINATOR
 $canManageCriteria = isSuperAdmin($currentUser)
-    || (isset($currentUser['role']) && $currentUser['role'] === 'PROJECT_MANAGER');
+    || (isset($currentUser['role'])
+        && in_array($currentUser['role'], array('PROJECT_MANAGER', 'COORDINATOR'), true));
 
 $pageTitle = 'Değerlendirme Kriterleri';
 $currentPath = 'pages/admin/evaluation-criteria.php';
@@ -40,7 +41,7 @@ function deleteCriterion(id) {
         <?php if ($canManageCriteria): ?>
         <button onclick="openCriterionModal()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">+ Kriter Ekle</button>
         <?php else: ?>
-        <span class="text-xs text-gray-400">Kriterleri yalnızca proje yöneticisi düzenler</span>
+        <span class="text-xs text-gray-400">Kriterleri yalnızca yönetim ekibi düzenler</span>
         <?php endif; ?>
     </div>
 

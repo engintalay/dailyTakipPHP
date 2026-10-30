@@ -60,10 +60,18 @@ function _pm_team_ok($currentUser, $targetUserId) {
     return isCoordinatorOf($currentUser['id'], $targetUserId);
 }
 
-// Dönem ve kriter yönetimi: SUPER_ADMIN / PROJE YONETICISI
-$manageActions = array('create-period', 'delete-period', 'create-criterion', 'delete-criterion');
-if (in_array($action, $manageActions) && !$canManage) {
+// Donem yonetimi: SUPER_ADMIN / PROJE YONETICISI
+$periodManageActions = array('create-period', 'delete-period');
+if (in_array($action, $periodManageActions) && !$canManage) {
     jsonResponse(array('success' => false, 'error' => 'Bu işlem için proje yöneticisi yetkisi gerekli'), 403);
+}
+
+// Kriter yonetimi: koordinator de yapabilir
+$criteriaManageActions = array('create-criterion', 'delete-criterion');
+$canManageCriteria = $canManage
+    || (isset($currentUser['role']) && $currentUser['role'] === 'COORDINATOR');
+if (in_array($action, $criteriaManageActions) && !$canManageCriteria) {
+    jsonResponse(array('success' => false, 'error' => 'Bu işlem için yetkiniz yok'), 403);
 }
 
 // Koordinator: ekip disindaki personelin degerlendirmelerine dokunamaz

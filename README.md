@@ -232,7 +232,8 @@ SUPER_ADMIN üye olarak eklenmez; sistemin tamamında (tüm projelerde) yetkilid
 **Değerlendirme ekranları**:
 
 - Koordinatör değerlendirme ekranında **yalnızca kendi ekibini** görür; ekip dışı personeli puanlayamaz, göremez (API seviyesinde de engelli).
-- **Dönem ve kriter yönetimi** (ekleme/silme) yalnızca SUPER_ADMIN ve PROJE YÖNETİCİSİ'ne açıktır; koordinatör kriterleri yalnızca görüntüler.
+- **Dönem yönetimi** (ekleme/silme) yalnızca SUPER_ADMIN ve PROJE YÖNETİCİSİ'ne açıktır.
+- **Kriter yönetimi** (ekleme/silme): SUPER_ADMIN, PROJE YÖNETİCİSİ ve KOORDINATOR yapabilir.
 - **Kriterler proje özeldir**: her projenin kendi kriter listesi vardır (`evaluation_criteria.project_id`); proje yöneticisi kendi projesinin kriterlerini belirler.
 
 **Merkezi kapsam (tüm ekranlar)**: `getAllUsers()` (includes/db.php) koordinatör için otomatik olarak yalnızca kendi ekibini + kendini döndürür. Böylece daily notlar, katılım, durum, todo, on-call, raporlar ve eksik-not API'si dahil **tüm ekranlarda** koordinatör yalnızca ekibini görür. Ek olarak `daily_notes`/`daily_statuses` sorguları projeden çıkarılmış kullanıcıların eski kayıtlarını da filtreler.
