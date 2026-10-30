@@ -9,6 +9,10 @@ require_once __DIR__ . '/../../includes/models.php';
 
 $currentUser = requireAdminAccess();
 
+// Kriter ekleme/silme: SUPER_ADMIN / PROJE YONETICISI (koordinator yalnizca gorur)
+$canManageCriteria = isSuperAdmin($currentUser)
+    || (isset($currentUser['role']) && $currentUser['role'] === 'PROJECT_MANAGER');
+
 $pageTitle = 'Değerlendirme Kriterleri';
 $currentPath = 'pages/admin/evaluation-criteria.php';
 
@@ -33,7 +37,11 @@ function deleteCriterion(id) {
 <div class="space-y-6">
     <div class="flex items-center justify-between">
         <h1 class="text-2xl font-bold">Değerlendirme Kriterleri</h1>
+        <?php if ($canManageCriteria): ?>
         <button onclick="openCriterionModal()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">+ Kriter Ekle</button>
+        <?php else: ?>
+        <span class="text-xs text-gray-400">Kriterleri yalnızca proje yöneticisi düzenler</span>
+        <?php endif; ?>
     </div>
 
     <!-- Criteria List -->
@@ -51,8 +59,10 @@ function deleteCriterion(id) {
                     <?php endif; ?>
                     <p class="text-xs text-gray-400 mt-1">Eklendi: <?php echo formatDateShort($c['created_at']); ?></p>
                 </div>
+                <?php if ($canManageCriteria): ?>
                 <button onclick="deleteCriterion('<?php echo $c['id']; ?>')" 
                         class="px-3 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700">Sil</button>
+                <?php endif; ?>
             </div>
             <?php endforeach; ?>
         </div>

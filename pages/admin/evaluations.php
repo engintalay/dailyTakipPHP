@@ -9,6 +9,12 @@ require_once __DIR__ . '/../../includes/models.php';
 
 $currentUser = requireAdminAccess();
 
+// Donem ve kriter yonetimi: SUPER_ADMIN / PROJE YONETICISI
+$canManagePeriods = isSuperAdmin($currentUser)
+    || (isset($currentUser['role']) && $currentUser['role'] === 'PROJECT_MANAGER');
+// Koordinator (yonetici degil): yalnizca kendi ekibini gorur/degerlendirir
+$isCoordinatorOnly = isset($currentUser['role']) && $currentUser['role'] === 'COORDINATOR' && !$canManagePeriods;
+
 $pageTitle = 'Personel Değerlendirme';
 $currentPath = 'pages/admin/evaluations.php';
 
@@ -18,6 +24,15 @@ if (empty($periodId) && !empty($periods)) {
     $periodId = $periods[0]['id'];
 }
 
+// Koordinatorun ekip uye id'leri (ekip disindaki personeli goremez)
+$teamUserIds = null;
+if ($isCoordinatorOnly) {
+    $teamUserIds = array();
+    foreach (getCoordinatorTeam($currentUser['id']) as $tu) {
+        $teamUserIds[$tu['id']] = true;
+    }
+}
+
 $evaluations = array();
 $criteria = array();
 $employeeList = array();
@@ -25,6 +40,11 @@ $periodEvaluations = array();
 
 if (!empty($periodId)) {
     $evaluations = getEvaluations(array('period_id' => $periodId));
+    if ($teamUserIds !== null) {
+        $evaluations = array_filter($evaluations, function($e) use ($teamUserIds) {
+            return isset($teamUserIds[$e['user_id']]);
+        });
+    }
     $criteria = getEvaluationCriteria();
     // Seçilen dönem için çalışan listesi oluştur
     $periodEvaluations = array();
@@ -33,6 +53,11 @@ if (!empty($periodId)) {
     }
     // Aktif çalışanları al
     $users = getAllUsers(true);
+    if ($teamUserIds !== null) {
+        $users = array_filter($users, function($u) use ($teamUserIds) {
+            return isset($teamUserIds[$u['id']]);
+        });
+    }
     foreach ($users as $u) {
         $eval = isset($periodEvaluations[$u['id']]) ? $periodEvaluations[$u['id']] : null;
         // Ağırlıklı puanı hesapla (0-10 ölçeği)
@@ -100,7 +125,9 @@ function closePeriodModal() {
             <button onclick="window.print()" class="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">📄 PDF Rapor</button>
             <?php endif; ?>
             <a href="<?php echo APP_URL; ?>pages/admin/evaluation-criteria.php" class="px-4 py-2 bg-gray-600 text-white rounded-lg text-sm hover:bg-gray-700">Kriter Yönetimi</a>
+            <?php if ($canManagePeriods): ?>
             <button onclick="openPeriodModal()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">+ Dönem Ekle</button>
+            <?php endif; ?>
         </div>
     </div>
             <!-- Dönem Seçici -->

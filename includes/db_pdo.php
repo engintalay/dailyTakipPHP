@@ -326,10 +326,10 @@ function db_pdo_normalize_user($user) {
 /**
  * Create user
  */
-function db_pdo_create_user($id, $name, $email, $passwordHash, $globalRole = null) {
+function db_pdo_create_user($id, $name, $email, $passwordHash, $globalRole = null, $userType = 'PROGRAMMER') {
     $sql = "
-        INSERT INTO users (id, name, email, password_hash, global_role, is_active)
-        VALUES (:id, :name, :email, :password_hash, :global_role, true)
+        INSERT INTO users (id, name, email, password_hash, global_role, user_type, is_active)
+        VALUES (:id, :name, :email, :password_hash, :global_role, :user_type, true)
         RETURNING *
     ";
     return db_pdo_fetch($sql, array(
@@ -337,7 +337,8 @@ function db_pdo_create_user($id, $name, $email, $passwordHash, $globalRole = nul
         'name' => $name,
         'email' => $email,
         'password_hash' => $passwordHash,
-        'global_role' => $globalRole
+        'global_role' => $globalRole,
+        'user_type' => $userType ? $userType : 'PROGRAMMER'
     ));
 }
 
@@ -364,6 +365,10 @@ function db_pdo_update_user($id, $data) {
         $sets[] = "is_active = :is_active";
         $params['is_active'] = $data['is_active'] ? 1 : 0;
     }
+    if (isset($data['user_type']) && in_array($data['user_type'], array('PROGRAMMER', 'ANALYST', 'OTHER'), true)) {
+        $sets[] = "user_type = :user_type";
+        $params['user_type'] = $data['user_type'];
+    }
     if (isset($data['password']) && !empty($data['password'])) {
         $sets[] = "password_hash = :password_hash";
         $params['password_hash'] = password_hash($data['password'], PASSWORD_BCRYPT, array('cost' => 12));
@@ -384,6 +389,80 @@ function db_pdo_delete_user($id) {
     $sql = "DELETE FROM users WHERE id = :id";
     db_pdo_query($sql, array('id' => $id));
     return true;
+}
+
+/**
+ * ==================== COORDINATOR TEAMS ====================
+ * coordinator_manager: coordinator_user_id yonetir, manager_user_id yonetilen kullanici
+ */
+
+function db_pdo_get_coordinator_team($coordinatorId) {
+    $sql = "
+        SELECT u.*, cm.created AS joined_at
+        FROM coordinator_manager cm
+        JOIN users u ON u.id = cm.manager_user_id
+        WHERE cm.coordinator_user_id = :cid
+        ORDER BY u.name
+    ";
+    $users = db_pdo_fetchAll($sql, array('cid' => $coordinatorId));
+    foreach ($users as &$u) {
+        $u = db_pdo_normalize_user($u);
+    }
+    return $users;
+}
+
+function db_pdo_get_user_coordinator($userId) {
+    $sql = "
+        SELECT cm.coordinator_user_id, u.name, u.email
+        FROM coordinator_manager cm
+        JOIN users u ON u.id = cm.coordinator_user_id
+        WHERE cm.manager_user_id = :uid
+        LIMIT 1
+    ";
+    return db_pdo_fetch($sql, array('uid' => $userId));
+}
+
+function db_pdo_is_coordinator_of($coordinatorId, $userId) {
+    $row = db_pdo_fetch(
+        "SELECT 1 AS ok FROM coordinator_manager WHERE coordinator_user_id = :cid AND manager_user_id = :uid",
+        array('cid' => $coordinatorId, 'uid' => $userId)
+    );
+    return (bool)$row;
+}
+
+function db_pdo_set_user_coordinator($coordinatorId, $managerUserId) {
+    // Bir kullanicinin tek ekip lideri olabilir: once diger atamalari sil
+    db_pdo_query(
+        "DELETE FROM coordinator_manager WHERE manager_user_id = :uid",
+        array('uid' => $managerUserId)
+    );
+    db_pdo_query(
+        "INSERT INTO coordinator_manager (coordinator_user_id, manager_user_id) VALUES (:cid, :uid)",
+        array('cid' => $coordinatorId, 'uid' => $managerUserId)
+    );
+    return true;
+}
+
+function db_pdo_remove_user_coordinator($managerUserId) {
+    db_pdo_query(
+        "DELETE FROM coordinator_manager WHERE manager_user_id = :uid",
+        array('uid' => $managerUserId)
+    );
+    return true;
+}
+
+/**
+ * Projects where the given user is COORDINATOR
+ */
+function db_pdo_get_coordinator_projects($userId) {
+    $sql = "
+        SELECT p.id, p.name, p.slug, p.is_active
+        FROM project_members pm
+        JOIN projects p ON p.id = pm.project_id
+        WHERE pm.user_id = :uid AND pm.role = 'COORDINATOR'
+        ORDER BY p.name
+    ";
+    return db_pdo_fetchAll($sql, array('uid' => $userId));
 }
 
 /**

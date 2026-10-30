@@ -23,6 +23,7 @@ CREATE TABLE users (
     email VARCHAR(255) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     global_role VARCHAR(20) DEFAULT NULL,
+    user_type VARCHAR(20) DEFAULT 'PROGRAMMER' CHECK (user_type IS NULL OR user_type IN ('PROGRAMMER', 'ANALYST', 'OTHER')),
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
 );

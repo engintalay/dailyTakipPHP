@@ -49,6 +49,50 @@ if (in_array($action, $writeActions)) {
     }
 }
 
+// ---------- Rol bazlı yetkiler (v2.1) ----------
+$canManage = isSuperAdmin($currentUser)
+    || (isset($currentUser['role']) && $currentUser['role'] === 'PROJECT_MANAGER');
+$isCoordinatorOnly = isset($currentUser['role']) && $currentUser['role'] === 'COORDINATOR' && !$canManage;
+
+// Ekip kontrolu: ekip fonksiyonu yoksa guvenli tarafa (red) git
+function _pm_team_ok($currentUser, $targetUserId) {
+    if (!function_exists('isCoordinatorOf')) return false;
+    return isCoordinatorOf($currentUser['id'], $targetUserId);
+}
+
+// Dönem ve kriter yönetimi: SUPER_ADMIN / PROJE YONETICISI
+$manageActions = array('create-period', 'delete-period', 'create-criterion', 'delete-criterion');
+if (in_array($action, $manageActions) && !$canManage) {
+    jsonResponse(array('success' => false, 'error' => 'Bu işlem için proje yöneticisi yetkisi gerekli'), 403);
+}
+
+// Koordinator: ekip disindaki personelin degerlendirmelerine dokunamaz
+if ($isCoordinatorOnly) {
+    if ($action === 'get-evaluation') {
+        $eid = isset($_GET['id']) ? $_GET['id'] : '';
+        $ev = $eid ? getEvaluationById($eid) : null;
+        if (!$ev || !_pm_team_ok($currentUser, $ev['user_id'])) {
+            jsonResponse(array('success' => false, 'error' => 'Bu değerlendirmeye erişim yetkiniz yok'), 403);
+        }
+    } elseif ($action === 'get-user-evaluations') {
+        $uid = isset($_GET['user_id']) ? $_GET['user_id'] : '';
+        if ($uid === '' || !_pm_team_ok($currentUser, $uid)) {
+            jsonResponse(array('success' => false, 'error' => 'Bu kullanıcının değerlendirmelerine erişim yetkiniz yok'), 403);
+        }
+    } elseif ($action === 'create-evaluation') {
+        $uid = isset($input['user_id']) ? $input['user_id'] : '';
+        if ($uid === '' || !_pm_team_ok($currentUser, $uid)) {
+            jsonResponse(array('success' => false, 'error' => 'Yalnızca kendi ekibinizdeki kullanıcıları değerlendirebilirsiniz'), 403);
+        }
+    } elseif ($action === 'update-evaluation' || $action === 'delete-evaluation') {
+        $eid = isset($input['id']) ? $input['id'] : '';
+        $ev = $eid ? getEvaluationById($eid) : null;
+        if (!$ev || !_pm_team_ok($currentUser, $ev['user_id'])) {
+            jsonResponse(array('success' => false, 'error' => 'Bu değerlendirme üzerinde işlem yapamazsınız'), 403);
+        }
+    }
+}
+
 switch ($action) {
     // ---------- Dönemler ----------
     case 'get-periods':
@@ -100,7 +144,13 @@ switch ($action) {
         $filters = array();
         if (!empty($_GET['period_id'])) $filters['period_id'] = $_GET['period_id'];
         if (!empty($_GET['user_id'])) $filters['user_id'] = $_GET['user_id'];
-        jsonResponse(array('success' => true, 'evaluations' => getEvaluations($filters)));
+        $evals = getEvaluations($filters);
+        if ($isCoordinatorOnly) {
+            $evals = array_values(array_filter($evals, function($e) use ($currentUser) {
+                return _pm_team_ok($currentUser, $e['user_id']);
+            }));
+        }
+        jsonResponse(array('success' => true, 'evaluations' => $evals));
         break;
 
     case 'get-user-evaluations':

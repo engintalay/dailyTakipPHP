@@ -141,22 +141,83 @@ function getAllUsers($activeOnly = true) {
     return db_pdo_get_project_users($activeOnly);
 }
 
-function createUser($name, $email, $password, $role = 'MEMBER') {
+function createUser($name, $email, $password, $role = 'MEMBER', $userType = 'PROGRAMMER', $coordinatorId = null) {
     if (getUserByEmail($email)) {
         return array('error' => 'Bu e-posta zaten kayıtlı');
     }
 
+    $validTypes = array('PROGRAMMER', 'ANALYST', 'OTHER');
+    if (!in_array($userType, $validTypes, true)) {
+        $userType = 'PROGRAMMER';
+    }
+
     $id = generateId();
-    $user = db_pdo_create_user($id, $name, $email, passwordHash($password), _pdo_global_role($role));
+    $user = db_pdo_create_user($id, $name, $email, passwordHash($password), _pdo_global_role($role), $userType);
 
     if ($role !== 'SUPER_ADMIN') {
         db_pdo_query(
             "INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, ?)",
             array(db_pdo_get_project_id(), $id, _pdo_member_role($role))
         );
+        // Ekip liderligi atamasi (koordinator eklediyse)
+        if ($coordinatorId) {
+            db_pdo_set_user_coordinator($coordinatorId, $id);
+        }
     }
 
     return getUserById($id);
+}
+
+/* --------------------------- coordinator teams --------------------------- */
+
+function getCoordinatorTeam($coordinatorId = null) {
+    if ($coordinatorId === null) {
+        $coordinatorId = getEffectiveUserId();
+    }
+    if (!$coordinatorId || !function_exists('db_pdo_get_coordinator_team')) {
+        return array();
+    }
+    return db_pdo_get_coordinator_team($coordinatorId);
+}
+
+function getUserCoordinator($userId) {
+    if (!function_exists('db_pdo_get_user_coordinator')) return null;
+    return db_pdo_get_user_coordinator($userId);
+}
+
+function isCoordinatorOf($coordinatorId, $userId) {
+    if (!function_exists('db_pdo_is_coordinator_of')) return false;
+    return db_pdo_is_coordinator_of($coordinatorId, $userId);
+}
+
+function setUserCoordinator($coordinatorId, $managerUserId) {
+    if (!function_exists('db_pdo_set_user_coordinator')) return false;
+    return db_pdo_set_user_coordinator($coordinatorId, $managerUserId);
+}
+
+function removeUserCoordinator($managerUserId) {
+    if (!function_exists('db_pdo_remove_user_coordinator')) return false;
+    return db_pdo_remove_user_coordinator($managerUserId);
+}
+
+function getCoordinatorProjects($userId = null) {
+    if ($userId === null) {
+        $userId = getEffectiveUserId();
+    }
+    if (!$userId || !function_exists('db_pdo_get_coordinator_projects')) {
+        return array();
+    }
+    return db_pdo_get_coordinator_projects($userId);
+}
+
+function getUserType($user) {
+    if (isset($user['user_type']) && $user['user_type']) return $user['user_type'];
+    return 'PROGRAMMER';
+}
+
+function getUserTypeLabel($type) {
+    $labels = array('PROGRAMMER' => 'Programcı', 'ANALYST' => 'Analist', 'OTHER' => 'Diğer');
+    return isset($labels[$type]) ? $labels[$type] : $type;
 }
 
 function updateUser($id, $data) {

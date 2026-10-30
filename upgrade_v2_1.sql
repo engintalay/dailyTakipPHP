@@ -1,0 +1,29 @@
+-- ============================================
+-- dailyTakip v2.1 upgrade
+-- Kullanim: sudo -u postgres psql -d dailytakip -f upgrade_v2_1.sql
+-- ============================================
+
+-- 1) Kullanici tipi (programci / analist / diger)
+--    Mevcut tum kayitlar PROGRAMMER olarak isaretlenir.
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS user_type VARCHAR(20) DEFAULT 'PROGRAMMER';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'users_user_type_check'
+    ) THEN
+        ALTER TABLE users ADD CONSTRAINT users_user_type_check
+            CHECK (user_type IS NULL OR user_type IN ('PROGRAMMER', 'ANALYST', 'OTHER'));
+    END IF;
+END $$;
+
+UPDATE users SET user_type = 'PROGRAMMER' WHERE user_type IS NULL;
+
+-- 2) Koordinator-manager hiyerarsisi tablosu (v2 semasinda vardi; yoksa olustur)
+CREATE TABLE IF NOT EXISTS coordinator_manager (
+    coordinator_user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    manager_user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
+    PRIMARY KEY (coordinator_user_id, manager_user_id)
+);

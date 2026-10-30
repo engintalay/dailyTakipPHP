@@ -27,9 +27,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $email = trim(isset($_POST['email']) ? $_POST['email'] : '');
             $password = isset($_POST['password']) ? $_POST['password'] : '';
             $role = isset($_POST['role']) ? $_POST['role'] : ROLE_MEMBER;
+            $userType = isset($_POST['user_type']) ? $_POST['user_type'] : 'PROGRAMMER';
 
             if ($name && $email && $password) {
-                $result = createUser($name, $email, $password, $role);
+                $result = createUser($name, $email, $password, $role, $userType);
                 if (isset($result['error'])) {
                     flash('error', $result['error']);
                 } else {
@@ -44,6 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!empty($_POST['name'])) $data['name'] = trim($_POST['name']);
             if (!empty($_POST['email'])) $data['email'] = trim($_POST['email']);
             if (!empty($_POST['role'])) $data['role'] = $_POST['role'];
+            if (!empty($_POST['user_type'])) $data['user_type'] = $_POST['user_type'];
             if (isset($_POST['is_active'])) $data['is_active'] = (bool)$_POST['is_active'];
             if (!empty($_POST['password'])) $data['password'] = $_POST['password'];
 
@@ -129,6 +131,15 @@ include __DIR__ . '/../../includes/header.php';
                     <option value="<?php echo ROLE_VIEWER; ?>">Salt Okunur</option>
                 </select>
             </div>
+            <div>
+                <label class="block text-sm font-medium mb-1">Kullanıcı Tipi</label>
+                <select name="user_type" id="formUserType" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700">
+                    <option value="PROGRAMMER">Programcı</option>
+                    <option value="ANALYST">Analist</option>
+                    <option value="OTHER">Diğer</option>
+                </select>
+                <p class="text-xs text-gray-400 mt-1">Koordinatörler yalnızca programcıları ekleyebilir.</p>
+            </div>
         </div>
 
         <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700" id="submitBtn">Oluştur</button>
@@ -144,6 +155,7 @@ include __DIR__ . '/../../includes/header.php';
                     <th class="text-left p-3 font-medium">İsim</th>
                     <th class="text-left p-3 font-medium">E-posta</th>
                     <th class="text-left p-3 font-medium">Rol</th>
+                    <th class="text-left p-3 font-medium">Tip</th>
                     <th class="text-left p-3 font-medium">Durum</th>
                     <th class="text-right p-3 font-medium"><?php echo $isAdmin ? 'İşlem' : 'Erişim'; ?></th>
                 </tr>
@@ -163,6 +175,16 @@ include __DIR__ . '/../../includes/header.php';
                                     : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400');
                         ?>">
                             <?php echo escapeHtml(getRoleLabel($u['role'])); ?>
+                        </span>
+                    </td>
+                    <td class="p-3">
+                        <span class="text-xs px-2 py-0.5 rounded-full font-medium <?php
+                            $ut = getUserType($u);
+                            echo $ut === 'PROGRAMMER'
+                                ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400'
+                                : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400';
+                        ?>">
+                            <?php echo escapeHtml(getUserTypeLabel(getUserType($u))); ?>
                         </span>
                     </td>
                     <td class="p-3">
@@ -231,6 +253,7 @@ function editUser(user) {
     document.getElementById('formName').value = user.name;
     document.getElementById('formEmail').value = user.email;
     document.getElementById('formRole').value = user.role;
+    document.getElementById('formUserType').value = user.user_type || 'PROGRAMMER';
     document.getElementById('passwordLabel').textContent = 'Yeni şifre (boş bırakılırsa değişmez)';
     document.getElementById('formPassword').value = '';
     document.getElementById('submitBtn').textContent = 'Güncelle';

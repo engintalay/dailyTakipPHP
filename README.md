@@ -14,10 +14,12 @@ Ekip daily takip sistemi: günlük notlar, durum takibi, katılım, todo işler,
    - [4.2 JSON → PostgreSQL migration](#42-json--postgresql-migration-migrate_runphp)
    - [4.3 Yapılandırma (config.php)](#43-yapılandırma-configphp)
    - [4.4 Apache / PHP ayarları](#44-apache--php-ayarları)
+   - [4.5 v2.1 yükseltmesi (user_type + ekipler)](#45-v21-yükseltmesi-user_type--ekipler)
 5. [Kullanım](#5-kullanım)
    - [5.1 Roller ve yetkiler](#51-roller-ve-yetkiler)
    - [5.2 Ekranlar](#52-ekranlar)
    - [5.3 Çoklu proje](#53-çoklu-proje)
+   - [5.4 Koordinatör ekipleri ve değerlendirmeler](#54-koordinatör-ekipleri-ve-değerlendirmeler)
 6. [CLI Scriptleri](#6-cli-scriptleri)
    - [6.1 `migrate_run.php` — Güvenli migration](#61-migrate_runphp--güvenli-migration)
    - [6.2 `add_user_cli.php` — Konsoldan kullanıcı ekleme](#62-add_user_cliphp--konsoldan-kullanıcı-ekleme)
@@ -154,6 +156,17 @@ echo 'extension=/opt/remi/php73/root/usr/lib64/php/modules/pdo_pgsql.so' | sudo 
 sudo systemctl restart httpd
 ```
 
+### 4.5 v2.1 yükseltmesi (user_type + ekipler)
+
+v2.1'de kullanıcı tipi (`PROGRAMMER` / `ANALYST` / `OTHER`) ve koordinatör-ekip hiyerarşisi (`coordinator_manager`) kullanılmaya başlandı. Mevcut kurulumlarda yükseltme SQL'i:
+
+```bash
+sudo -u postgres psql -d dailytakip -f upgrade_v2_1.sql
+```
+
+- `users.user_type` eklenir; mevcut kullanıcıların tamamı `PROGRAMMER` işaretlenir.
+- `coordinator_manager` tablosu yoksa oluşturulur (varsa dokunulmaz).
+
 ## 5. Kullanım
 
 ### 5.1 Roller ve yetkiler
@@ -204,6 +217,23 @@ SUPER_ADMIN üye olarak eklenmez; sistemin tamamında (tüm projelerde) yetkilid
 - Üyesi olduğu birden fazla proje varsa **sol menüde proje seçici** görünür; seçim `api/switch-project.php` ile yapılır (üyelik doğrulanır).
 - SUPER_ADMIN üye olmasa da **tüm aktif projeler** arasında geçiş yapabilir.
 - Her veri kaydı (`daily_notes`, `todos`, `on_call` ...) `project_id` ile izole edilir; bir projenin verisi başka projede görünmez.
+
+### 5.4 Koordinatör ekipleri ve değerlendirmeler
+
+**Koordinatör ekip kurabilir** (`pages/admin/projects.php`):
+
+- Koordinatör, **COORDINATOR rolü olduğu projeleri** görür; proje oluşturup/pasifleştiremez, rol atayamaz.
+- **Programcı ekleme**: yalnızca `user_type = PROGRAMMER` olan kullanıcıları ekleyebilir; eklenen kullanıcı otomatik olarak koordinatörün ekibine atanır (`coordinator_manager`).
+- **Yeni programcı oluşturma**: ad, e-posta, şifre ile doğrudan ekibe kullanıcı açabilir (tipi otomatik `PROGRAMMER`, rolü `MEMBER`).
+- Üye tablosundaki **Ekip** sütunundan ekibe kullanıcı ekleyip çıkarabilir; yalnızca kendi ekibindekileri projeden çıkarabilir.
+
+**SUPER_ADMIN** ise Ekip sütunundaki açılır menüyle her üyeyi bir koordinatöre bağlayabilir.
+
+**Değerlendirme ekranları**:
+
+- Koordinatör değerlendirme ekranında **yalnızca kendi ekibini** görür; ekip dışı personeli puanlayamaz, göremez (API seviyesinde de engelli).
+- **Dönem ve kriter yönetimi** (ekleme/silme) yalnızca SUPER_ADMIN ve PROJE YÖNETİCİSİ'ne açıktır; koordinatör kriterleri yalnızca görüntüler.
+- **Kriterler proje özeldir**: her projenin kendi kriter listesi vardır (`evaluation_criteria.project_id`); proje yöneticisi kendi projesinin kriterlerini belirler.
 
 ## 6. CLI Scriptleri
 

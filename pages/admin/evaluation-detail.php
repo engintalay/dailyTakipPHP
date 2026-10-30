@@ -19,6 +19,18 @@ $userId = isset($_GET['user']) ? $_GET['user'] : '';
 $period = $periodId ? getEvaluationPeriodById($periodId) : null;
 $user = $userId ? getUserById($userId) : null;
 
+// Koordinator yalnizca kendi ekibindeki personeli acabilir
+$canManagePeriods = isSuperAdmin($currentUser)
+    || (isset($currentUser['role']) && $currentUser['role'] === 'PROJECT_MANAGER');
+$isCoordinatorOnly = isset($currentUser['role']) && $currentUser['role'] === 'COORDINATOR' && !$canManagePeriods;
+if ($isCoordinatorOnly) {
+    if (!$user || !isCoordinatorOf($currentUser['id'], $user['id'])) {
+        flash('error', 'Yalnızca kendi ekibinizdeki kullanıcıları değerlendirebilirsiniz');
+        header('Location: ' . APP_URL . 'pages/admin/evaluations.php');
+        exit;
+    }
+}
+
 // Get existing evaluation if exists
 $evaluation = null;
 if ($periodId && $userId) {
