@@ -19,10 +19,9 @@ $userId = isset($_GET['user']) ? $_GET['user'] : '';
 $period = $periodId ? getEvaluationPeriodById($periodId) : null;
 $user = $userId ? getUserById($userId) : null;
 
-// Koordinator yalnizca kendi ekibindeki personeli acabilir
-$canManagePeriods = isSuperAdmin($currentUser)
-    || (isset($currentUser['role']) && $currentUser['role'] === 'PROJECT_MANAGER');
-$isCoordinatorOnly = isset($currentUser['role']) && $currentUser['role'] === 'COORDINATOR' && !$canManagePeriods;
+// Koordinator her zaman yalnizca kendi ekibindeki personeli acabilir
+// (donem yonetimi yetkisi ekip sinirini kaldirmaZ)
+$isCoordinatorOnly = isset($currentUser['role']) && $currentUser['role'] === 'COORDINATOR';
 if ($isCoordinatorOnly) {
     if (!$user || !isCoordinatorOf($currentUser['id'], $user['id'])) {
         flash('error', 'Yalnızca kendi ekibinizdeki kullanıcıları değerlendirebilirsiniz');

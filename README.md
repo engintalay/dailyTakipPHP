@@ -232,7 +232,7 @@ SUPER_ADMIN üye olarak eklenmez; sistemin tamamında (tüm projelerde) yetkilid
 **Değerlendirme ekranları**:
 
 - Koordinatör değerlendirme ekranında **yalnızca kendi ekibini** görür; ekip dışı personeli puanlayamaz, göremez (API seviyesinde de engelli).
-- **Dönem yönetimi** (ekleme/silme) yalnızca SUPER_ADMIN ve PROJE YÖNETİCİSİ'ne açıktır.
+- **Dönem yönetimi** (ekleme/silme): SUPER_ADMIN, PROJE YÖNETİCİSİ ve KOORDINATOR yapabilir.
 - **Kriter yönetimi** (ekleme/silme): SUPER_ADMIN, PROJE YÖNETİCİSİ ve KOORDINATOR yapabilir.
 - **Kriterler proje özeldir**: her projenin kendi kriter listesi vardır (`evaluation_criteria.project_id`); proje yöneticisi kendi projesinin kriterlerini belirler.
 

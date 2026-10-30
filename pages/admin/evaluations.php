@@ -9,11 +9,13 @@ require_once __DIR__ . '/../../includes/models.php';
 
 $currentUser = requireAdminAccess();
 
-// Donem ve kriter yonetimi: SUPER_ADMIN / PROJE YONETICISI
+// Donem ve kriter yonetimi: SUPER_ADMIN / PROJE YONETICISI / KOORDINATOR
 $canManagePeriods = isSuperAdmin($currentUser)
-    || (isset($currentUser['role']) && $currentUser['role'] === 'PROJECT_MANAGER');
-// Koordinator (yonetici degil): yalnizca kendi ekibini gorur/degerlendirir
-$isCoordinatorOnly = isset($currentUser['role']) && $currentUser['role'] === 'COORDINATOR' && !$canManagePeriods;
+    || (isset($currentUser['role'])
+        && in_array($currentUser['role'], array('PROJECT_MANAGER', 'COORDINATOR'), true));
+// Koordinator: her zaman yalnizca kendi ekibini gorur/degerlendirir
+// (kendi ekip disina donem yonetimi erisimi ekip filtresini kaldirmez)
+$isCoordinatorOnly = isset($currentUser['role']) && $currentUser['role'] === 'COORDINATOR';
 
 $pageTitle = 'Personel Değerlendirme';
 $currentPath = 'pages/admin/evaluations.php';
