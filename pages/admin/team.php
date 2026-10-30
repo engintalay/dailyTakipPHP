@@ -34,6 +34,27 @@ function team_is_coordinator($userId, $projectId) {
     return (bool)$row;
 }
 
+// Kullanici herhangi bir projede (veya global olarak) KOORDINATOR mu?
+// Koordinatorler baska koordinatorleri kendi ekibine/projesine ekleyemez.
+function team_user_is_coordinator($userId) {
+    $u = db_pdo_fetch(
+        "SELECT global_role FROM users WHERE id = ?",
+        array($userId)
+    );
+    if ($u && !empty($u['global_role']) && $u['global_role'] === 'COORDINATOR') {
+        return true;
+    }
+    try {
+        $row = db_pdo_fetch(
+            "SELECT id FROM project_members WHERE user_id = ? AND role = 'COORDINATOR' LIMIT 1",
+            array($userId)
+        );
+    } catch (Exception $e) {
+        $row = null;
+    }
+    return (bool)$row;
+}
+
 $activeProjectId = isset($_SESSION['project_id']) ? (int)$_SESSION['project_id'] : 0;
 
 if (!team_is_coordinator($currentUser['id'], $activeProjectId)) {
@@ -59,6 +80,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $target = $targetUserId ? getUserById($targetUserId) : null;
         if (!$target) {
             flash('error', 'Kullanıcı bulunamadı');
+        } elseif (!empty($target['global_role']) && $target['global_role'] === 'SUPER_ADMIN') {
+            // GORUNURLUK: super admin hesaplari koordinator listelerinde gorunmez
+            flash('error', 'Kullanıcı bulunamadı');
+        } elseif (team_user_is_coordinator($targetUserId)) {
+            // KOORDINATOR baska bir koordinatoru ekibine/projesine ekleyemez
+            flash('error', 'Koordinatör rolündeki kullanıcılar başka koordinatörlere eklenemez');
         } elseif (getUserType($target) !== 'PROGRAMMER') {
             flash('error', 'Yalnızca programcı kullanıcıları ekleyebilirsiniz');
         } elseif (isCoordinatorOf($currentUser['id'], $targetUserId)) {
@@ -92,6 +119,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Ekip uyesi ama projede degil: projeye MEMBER olarak ekle
         if (!isCoordinatorOf($currentUser['id'], $targetUserId)) {
             flash('error', 'Yalnızca kendi ekibinizdeki kullanıcıları projeye ekleyebilirsiniz');
+        } elseif (team_user_is_coordinator($targetUserId)) {
+            flash('error', 'Koordinatör rolündeki kullanıcılar projeye eklenemez');
         } else {
             try {
                 $member = db_pdo_fetch(
@@ -172,17 +201,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 /* ----------------------------- veriler ----------------------------- */
 
 $team = db_pdo_get_coordinator_team($currentUser['id']);
+// GORUNURLUK: koordinator kendi ekip listesinde super admin hesap goremez
+$team = array_values(array_filter($team, function ($t) {
+    return empty($t['global_role']) || $t['global_role'] !== 'SUPER_ADMIN';
+}));
 $teamIds = array();
 foreach ($team as $t) {
     $teamIds[$t['id']] = true;
 }
 
 // Ekip uyesi olmayan, aktif PROGRAMMER kullanicilar (ekleme adaylari)
+// GORUNURLUK: super admin hesaplari listelenmez.
+// YETKI: baska koordinatorler listelenmez (eklenemezler).
 $addCandidates = array();
 foreach (db_pdo_get_all_users(true) as $u) {
     if (isset($teamIds[$u['id']])) continue;
     if ($u['id'] === $currentUser['id']) continue;
+    if (!empty($u['global_role']) && $u['global_role'] === 'SUPER_ADMIN') continue;
     if (getUserType($u) !== 'PROGRAMMER') continue;
+    if (team_user_is_coordinator($u['id'])) continue;
     $addCandidates[] = $u;
 }
 

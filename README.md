@@ -224,6 +224,8 @@ SUPER_ADMIN üye olarak eklenmez; sistemin tamamında (tüm projelerde) yetkilid
 
 - Koordinatör, sol menüde **Yönetim → Ekip Yönetimi** ekranını görür (aktif projede COORDINATOR rolü yoksa giremez).
 - **Programcı ekleme**: sisteme kayitli `user_type = PROGRAMMER` kullanıcıları ekibine ekler; başka koordinatöre bağlı kullanıcılar listelenmez/alınamaz. Proje üyesi değilse otomatik projeye de MEMBER olarak eklenir.
+- **Koordinatör başka koordinatör ekleyemez**: hedef kullanıcı herhangi bir projede (veya global olarak) COORDINATOR ise eklenemez — hem aday listesinde görünmez hem de sunucu tarafında engellenir.
+- **SUPER_ADMIN görünürlüğü**: super admin hesapları yalnızca SUPER_ADMIN tarafından görünür; koordinatör dahil diğer tüm roller super admin hesaplarını hiçbir liste/görünümde göremez (merkezi filtre: `getAllUsers()` + Ekip Yönetimi aday/ekip listeleri).
 - **Yeni programcı oluşturma**: ad, e-posta, şifre ile yerinden hesap açar (tipi otomatik `PROGRAMMER`, rolü `MEMBER`); kullanıcı otomatik ekibe ve projeye eklenir.
 - Ekip listesindeki işlemler: **Projeye Ekle** (ekipte olup projede olmayan), **Ekipten Çıkar** (üyelik kalır), **Projeden Çıkar** (hem üyelik hem ekip bağlantısı silinir).
 - Tüm işlemler sunucu tarafında doğrulanır: koordinatör yalnızca kendi ekibindeki kullanıcıları çıkarabilir, ekip dışı kullanıcı ekleyemez.
@@ -236,7 +238,7 @@ SUPER_ADMIN üye olarak eklenmez; sistemin tamamında (tüm projelerde) yetkilid
 - **Kriter yönetimi** (ekleme/silme): SUPER_ADMIN, PROJE YÖNETİCİSİ ve KOORDINATOR yapabilir.
 - **Kriterler proje özeldir**: her projenin kendi kriter listesi vardır (`evaluation_criteria.project_id`); proje yöneticisi kendi projesinin kriterlerini belirler.
 
-**Merkezi kapsam (tüm ekranlar)**: `getAllUsers()` (includes/db.php) koordinatör için otomatik olarak yalnızca kendi ekibini + kendini döndürür. Böylece daily notlar, katılım, durum, todo, on-call, raporlar ve eksik-not API'si dahil **tüm ekranlarda** koordinatör yalnızca ekibini görür. Ek olarak `daily_notes`/`daily_statuses` sorguları projeden çıkarılmış kullanıcıların eski kayıtlarını da filtreler.
+**Merkezi kapsam (tüm ekranlar)**: `getAllUsers()` (includes/db.php) koordinatör için otomatik olarak yalnızca kendi ekibini + kendini döndürür. Böylece daily notlar, katılım, durum, todo, on-call, raporlar ve eksik-not API'si dahil **tüm ekranlarda** koordinatör yalnızca ekibini görür. Ayrıca `getAllUsers()` SUPER_ADMIN olmayan görüntüleyiciler için `global_role = SUPER_ADMIN` hesaplarını listeden çıkarır — super admin hesaplarını yalnızca super admin görür. Ek olarak `daily_notes`/`daily_statuses` sorguları projeden çıkarılmış kullanıcıların eski kayıtlarını da filtreler.
 
 ## 6. CLI Scriptleri
 

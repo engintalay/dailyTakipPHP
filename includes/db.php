@@ -167,6 +167,20 @@ function _pdo_current_role() {
 function getAllUsers($activeOnly = true) {
     $users = db_pdo_get_project_users($activeOnly);
 
+    // SUPER_ADIM GORUNURLUGU: SUPER_ADMIN hesaplarini yalnizca SUPER_ADMIN
+    // gorebilir. Koordinator, yonetici ve diger roller super admin hesaplarini
+    // hicbir liste/gorunumde gormez (kullanici secimi, degerlendirme, raporlar...).
+    if (!empty($_SESSION['user_id'])) {
+        if (_pdo_current_role() !== 'SUPER_ADMIN') {
+            $visible = array();
+            foreach ($users as $u) {
+                if (!empty($u['global_role']) && $u['global_role'] === 'SUPER_ADMIN') continue;
+                $visible[] = $u;
+            }
+            $users = $visible;
+        }
+    }
+
     // KOORDINATOR (yonetici degil): yalnizca kendi ekibini + kendini gorur.
     // Boylece tum ekranlar (daily, attendance, todos, oncall, raporlar,
     // degerlendirme, API'ler) merkezi olarak kapsamli olur.
