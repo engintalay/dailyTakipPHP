@@ -137,11 +137,61 @@ function getUserByEmail($email) {
     return db_pdo_get_user_by_email($email);
 }
 
+/**
+ * Aktif projedeki kullanici rolu (global_role yoksa project_members).
+ */
+function _pdo_current_role() {
+    static $cached = null;
+    if ($cached !== null) return $cached;
+    if (!function_exists('db_pdo_fetch') || empty($_SESSION['user_id'])) return null;
+    $u = db_pdo_fetch(
+        "SELECT global_role FROM users WHERE id = ?",
+        array($_SESSION['user_id'])
+    );
+    if ($u && !empty($u['global_role'])) {
+        $cached = $u['global_role'];
+        return $cached;
+    }
+    try {
+        $m = db_pdo_fetch(
+            "SELECT role FROM project_members WHERE project_id = ? AND user_id = ?",
+            array(db_pdo_get_project_id(), $_SESSION['user_id'])
+        );
+    } catch (Exception $e) {
+        $m = null;
+    }
+    $cached = $m ? $m['role'] : 'MEMBER';
+    return $cached;
+}
+
 function getAllUsers($activeOnly = true) {
-    return db_pdo_get_project_users($activeOnly);
+    $users = db_pdo_get_project_users($activeOnly);
+
+    // KOORDINATOR (yonetici degil): yalnizca kendi ekibini + kendini gorur.
+    // Boylece tum ekranlar (daily, attendance, todos, oncall, raporlar,
+    // degerlendirme, API'ler) merkezi olarak kapsamli olur.
+    if (!empty($_SESSION['user_id'])) {
+        $role = _pdo_current_role();
+        if ($role === 'COORDINATOR' || $role === 'ADMIN') {
+            $teamIds = array($_SESSION['user_id'] => true);
+            if (function_exists('db_pdo_get_coordinator_team')) {
+                foreach (db_pdo_get_coordinator_team($_SESSION['user_id']) as $t) {
+                    $teamIds[$t['id']] = true;
+                }
+            }
+            $scoped = array();
+            foreach ($users as $u) {
+                if (isset($teamIds[$u['id']])) $scoped[] = $u;
+            }
+            $users = $scoped;
+        }
+    }
+
+    return $users;
 }
 
 function createUser($name, $email, $password, $role = 'MEMBER', $userType = 'PROGRAMMER', $coordinatorId = null) {
+    $email = strtolower(trim($email));
     if (getUserByEmail($email)) {
         return array('error' => 'Bu e-posta zaten kayıtlı');
     }

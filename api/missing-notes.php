@@ -9,6 +9,12 @@ header('Content-Type: application/json; charset=utf-8');
 
 requireLogin();
 
+// Yalnizca yonetim goruntuleme yetkisi olanlar (ADMIN/KOORDINATOR/PM/SUPER_ADMIN/VIEWER)
+// eksik not listesini gorebilir; duz uye goremez.
+if (!canViewManagement()) {
+    jsonResponse(array('error' => 'Yetkiniz yok'), 403);
+}
+
 $startDate = isset($_GET['startDate']) ? $_GET['startDate'] : date('Y-m-d');
 $endDate = isset($_GET['endDate']) ? $_GET['endDate'] : date('Y-m-d');
 

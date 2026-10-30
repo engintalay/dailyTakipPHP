@@ -23,14 +23,11 @@ if (isset($_SESSION['login_time']) && (time() - $_SESSION['login_time']) > 86400
 }
 
 function login($email, $password) {
-    $user = getUserByEmail($email);
+    $user = getUserByEmail(trim($email));
 
     if (!$user || !$user['is_active'] || !verifyPassword($password, $user['password_hash'])) {
         return false;
     }
-
-    // Create attendance record for today
-    createAttendanceForToday($user['id']);
 
     // Set session
     $_SESSION['user_id'] = $user['id'];
@@ -55,6 +52,13 @@ function login($email, $password) {
         } catch (Exception $e) {
             error_log('login project selection: ' . $e->getMessage());
         }
+    }
+
+    // Create attendance record for today (proje seciminden sonra; hata girisi engellemez)
+    try {
+        createAttendanceForToday($user['id']);
+    } catch (Exception $e) {
+        error_log('login attendance: ' . $e->getMessage());
     }
 
     session_regenerate_id(true);

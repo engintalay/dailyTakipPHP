@@ -235,6 +235,8 @@ SUPER_ADMIN üye olarak eklenmez; sistemin tamamında (tüm projelerde) yetkilid
 - **Dönem ve kriter yönetimi** (ekleme/silme) yalnızca SUPER_ADMIN ve PROJE YÖNETİCİSİ'ne açıktır; koordinatör kriterleri yalnızca görüntüler.
 - **Kriterler proje özeldir**: her projenin kendi kriter listesi vardır (`evaluation_criteria.project_id`); proje yöneticisi kendi projesinin kriterlerini belirler.
 
+**Merkezi kapsam (tüm ekranlar)**: `getAllUsers()` (includes/db.php) koordinatör için otomatik olarak yalnızca kendi ekibini + kendini döndürür. Böylece daily notlar, katılım, durum, todo, on-call, raporlar ve eksik-not API'si dahil **tüm ekranlarda** koordinatör yalnızca ekibini görür. Ek olarak `daily_notes`/`daily_statuses` sorguları projeden çıkarılmış kullanıcıların eski kayıtlarını da filtreler.
+
 ## 6. CLI Scriptleri
 
 Tüm CLI scriptleri web'den erişilemez; yalnızca komut satırından çalışır (`php_sapi_name() !== 'cli'` kontrolü vardır).

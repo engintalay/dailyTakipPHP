@@ -215,8 +215,9 @@ function db_pdo_get_user_by_id($id) {
  * Get user by email
  */
 function db_pdo_get_user_by_email($email) {
-    $sql = "SELECT * FROM users WHERE email = :email";
-    $user = db_pdo_fetch($sql, array('email' => $email));
+    // Buyuk/kucuk harf duyarsiz: kayit sirasinda buyuk harf kullanilmis olsa bile giris calisir
+    $sql = "SELECT * FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1";
+    $user = db_pdo_fetch($sql, array('email' => trim($email)));
     return $user ? db_pdo_normalize_user($user) : null;
 }
 
@@ -476,6 +477,7 @@ function db_pdo_get_daily_notes($filters = array()) {
         SELECT dn.*, u.name, u.email
         FROM daily_notes dn
         JOIN users u ON dn.user_id = u.id
+        JOIN project_members pm ON pm.user_id = dn.user_id AND pm.project_id = dn.project_id
         WHERE dn.project_id = :project_id
     ";
     $params = array('project_id' => $project_id);
@@ -594,6 +596,7 @@ function db_pdo_get_daily_statuses($filters = array()) {
         SELECT ds.*, u.name, u.email
         FROM daily_statuses ds
         JOIN users u ON ds.user_id = u.id
+        JOIN project_members pm ON pm.user_id = ds.user_id AND pm.project_id = ds.project_id
         WHERE ds.project_id = :project_id
     ";
     $params = array('project_id' => $project_id);

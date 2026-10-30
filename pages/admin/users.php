@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($action === 'create') {
             $name = trim(isset($_POST['name']) ? $_POST['name'] : '');
-            $email = trim(isset($_POST['email']) ? $_POST['email'] : '');
+            $email = strtolower(trim(isset($_POST['email']) ? $_POST['email'] : ''));
             $password = isset($_POST['password']) ? $_POST['password'] : '';
             $role = isset($_POST['role']) ? $_POST['role'] : ROLE_MEMBER;
             $userType = isset($_POST['user_type']) ? $_POST['user_type'] : 'PROGRAMMER';
@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $id = isset($_POST['user_id']) ? $_POST['user_id'] : '';
             $data = array();
             if (!empty($_POST['name'])) $data['name'] = trim($_POST['name']);
-            if (!empty($_POST['email'])) $data['email'] = trim($_POST['email']);
+            if (!empty($_POST['email'])) $data['email'] = strtolower(trim($_POST['email']));
             if (!empty($_POST['role'])) $data['role'] = $_POST['role'];
             if (!empty($_POST['user_type'])) $data['user_type'] = $_POST['user_type'];
             if (isset($_POST['is_active'])) $data['is_active'] = (bool)$_POST['is_active'];

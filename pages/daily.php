@@ -448,7 +448,8 @@ function loadMissingUsers() {
 }
 
 // Load on page load if filters exist
-if (window.location.search.includes('startDate') || window.location.search.includes('endDate') || window.location.search.includes('tag')) {
+if ((window.location.search.includes('startDate') || window.location.search.includes('endDate') || window.location.search.includes('tag'))
+    <?php echo canViewManagement() ? 'true' : 'false'; ?>) {
     loadMissingUsers();
 }
 
