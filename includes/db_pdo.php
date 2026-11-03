@@ -990,7 +990,9 @@ function db_pdo_get_holiday($date) {
 
 function db_pdo_save_holiday($date, $name, $isGlobal = false, $isHalfDay = false) {
     $isGlobal = $isGlobal ? 1 : 0;
-    $isHalfDay = $isHalfDay ? true : false;
+    // PDO boolean false'u "" olarak gonderir; PostgreSQL bunu reddeder.
+    // Kod tabanindaki gibi 0/1 integer kullan.
+    $isHalfDay = $isHalfDay ? 1 : 0;
     if ($isGlobal) {
         $project_id = null;
     } else {
