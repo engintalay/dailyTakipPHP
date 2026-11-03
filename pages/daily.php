@@ -91,8 +91,6 @@ include __DIR__ . '/../includes/header.php';
             <button type="button" id="cancelEdit" class="hidden text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">İptal</button>
         </div>
 
-        <button type="submit" id="submitBtn" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 w-full">Kaydet</button>
-
         <?php if ($isAdmin): ?>
         <div>
             <label class="block text-sm font-medium mb-1">Kullanıcı</label>
@@ -155,10 +153,6 @@ include __DIR__ . '/../includes/header.php';
             <p class="text-xs text-gray-500 dark:text-gray-400 italic">Yükleniyor...</p>
         </div>
     </div>
-
-    <!-- Filters -->
-        <button type="submit" id="submitBtn" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">Kaydet</button>
-    </form>
 
     <!-- Filters -->
     <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4 space-y-3">
@@ -449,7 +443,7 @@ function loadMissingUsers() {
 
 // Load on page load if filters exist
 if ((window.location.search.includes('startDate') || window.location.search.includes('endDate') || window.location.search.includes('tag'))
-    <?php echo canViewManagement() ? 'true' : 'false'; ?>) {
+    && <?php echo canViewManagement() ? 'true' : 'false'; ?>) {
     loadMissingUsers();
 }
 

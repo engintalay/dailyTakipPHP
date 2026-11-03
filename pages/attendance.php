@@ -171,7 +171,12 @@ function toggleAttendance(date, currentPresent, userId) {
     const present = currentPresent === 'true' ? '0' : '1';
     const form = document.createElement('form');
     form.method = 'POST';
-    form.innerHTML = '<input name="action" value="set_attendance"><input name="csrf_token" value="<?php echo $csrfToken; ?>"><input name="date" value="' + date + '"><input name="present" value="' + present + '"><?php if ($isAdmin): ?>' + '<input name="user_id" value="' + userId + '">'<?php endif; ?>;
+    // PHP kosulu JS string'in ortasini kesmemeli; ifade satir bazinda sarmalanmali
+    let html = '<input name="action" value="set_attendance"><input name="csrf_token" value="<?php echo $csrfToken; ?>"><input name="date" value="' + date + '"><input name="present" value="' + present + '">';
+    <?php if ($isAdmin): ?>
+    html += '<input name="user_id" value="' + userId + '">';
+    <?php endif; ?>
+    form.innerHTML = html;
     document.body.appendChild(form);
     form.submit();
 }
