@@ -20,11 +20,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'save') {
             $date = isset($_POST['date']) ? $_POST['date'] : '';
             $name = trim(isset($_POST['name']) ? $_POST['name'] : '');
+            $isHalfDay = !empty($_POST['is_half_day']);
             if ($date && $name) {
-                saveHoliday($date, $name);
-                flash('success', 'Tatil kaydedildi');
+                saveHoliday($date, $name, $isHalfDay);
+                flash('success', $isHalfDay ? 'Yarım gün tatili kaydedildi' : 'Tatil kaydedildi');
             } else {
                 flash('error', 'Tarih ve açıklama gerekli');
+            }
+        } elseif ($action === 'update_half_day') {
+            $date = isset($_POST['date']) ? $_POST['date'] : '';
+            $h = getHoliday($date);
+            if ($date && $h) {
+                saveHoliday($date, $h['name'], !empty($_POST['is_half_day']));
+                flash('success', 'Güncellendi');
             }
         } elseif ($action === 'delete') {
             $date = isset($_POST['date']) ? $_POST['date'] : '';
@@ -72,6 +80,10 @@ include __DIR__ . '/../../includes/header.php';
                        class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700">
             </div>
         </div>
+        <label class="flex items-center gap-2 text-sm cursor-pointer">
+            <input type="checkbox" name="is_half_day" value="1" class="rounded">
+            <span>Yarım gün <span class="text-xs text-gray-500 dark:text-gray-400">(takvimde turuncu gösterilir)</span></span>
+        </label>
         <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">Kaydet</button>
     </form>
     <?php endif; ?>
@@ -82,21 +94,38 @@ include __DIR__ . '/../../includes/header.php';
                 <tr>
                     <th class="text-left p-3 font-medium">Tarih</th>
                     <th class="text-left p-3 font-medium">Tatil Adı</th>
+                    <th class="text-left p-3 font-medium">Tür</th>
                     <th class="text-right p-3 font-medium"><?php echo $isAdmin ? 'İşlem' : ''; ?></th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($holidays)): ?>
                 <tr class="border-t border-gray-200 dark:border-gray-700">
-                    <td colspan="3" class="p-6 text-center text-sm text-gray-500 dark:text-gray-400">Henüz tatil eklenmemiş.</td>
+                    <td colspan="4" class="p-6 text-center text-sm text-gray-500 dark:text-gray-400">Henüz tatil eklenmemiş.</td>
                 </tr>
                 <?php else: ?>
                 <?php foreach ($holidays as $h): ?>
                 <tr class="border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50">
                     <td class="p-3"><?php echo escapeHtml(formatDateShort($h['date'])); ?></td>
                     <td class="p-3 font-medium"><?php echo escapeHtml($h['name']); ?></td>
-                    <td class="p-3 text-right">
+                    <td class="p-3">
+                        <?php if (!empty($h['is_half_day'])): ?>
+                        <span class="text-xs px-2 py-0.5 rounded-full font-medium bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400">🕐 Yarım gün</span>
+                        <?php else: ?>
+                        <span class="text-xs px-2 py-0.5 rounded-full font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">Tam gün</span>
+                        <?php endif; ?>
+                    </td>
+                    <td class="p-3 text-right space-x-2">
                         <?php if ($isAdmin): ?>
+                        <form method="POST" style="display:inline">
+                            <input type="hidden" name="action" value="update_half_day">
+                            <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+                            <input type="hidden" name="date" value="<?php echo $h['date']; ?>">
+                            <label class="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 cursor-pointer align-middle">
+                                <input type="checkbox" name="is_half_day" value="1" class="rounded" <?php echo !empty($h['is_half_day']) ? 'checked' : ''; ?> onchange="this.form.submit()">
+                                Yarım gün
+                            </label>
+                        </form>
                         <form method="POST" style="display:inline" onsubmit="return confirm('Bu tatili silmek istediğinize emin misiniz?');">
                             <input type="hidden" name="action" value="delete">
                             <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">

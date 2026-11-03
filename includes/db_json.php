@@ -966,18 +966,19 @@ function getHoliday($date) {
     return null;
 }
 
-function saveHoliday($date, $name) {
+function saveHoliday($date, $name, $isHalfDay = false) {
     $holidays = loadJson(DB_HOLIDAYS);
     $found = false;
     foreach ($holidays as &$h) {
         if ($h['date'] === $date) {
             $h['name'] = $name;
+            $h['is_half_day'] = (bool)$isHalfDay;
             $found = true;
             break;
         }
     }
     if (!$found) {
-        $holidays[] = array('date' => $date, 'name' => $name);
+        $holidays[] = array('date' => $date, 'name' => $name, 'is_half_day' => (bool)$isHalfDay);
     }
     return saveJson(DB_HOLIDAYS, $holidays);
 }

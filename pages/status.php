@@ -47,6 +47,12 @@ foreach ($monthStatuses as $s) {
     $statusMap[$s['date']] = $s['type'];
 }
 
+// Takvim boyamasi icin: hafta sonu + resmi tatiller (tam gun / yarim gun)
+$holidayMap = array();
+foreach (getHolidays() as $h) {
+    $holidayMap[$h['date']] = $h;
+}
+
 // Handle form submissions
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $csrf = isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '';
@@ -232,14 +238,35 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
                 $isToday = $dateStr === date('Y-m-d');
                 $isSelected = $dateStr === $selectedDate;
                 $status = isset($statusMap[$dateStr]) ? $statusMap[$dateStr] : null;
+                $dow = (int)date('w', mktime(0, 0, 0, $month, $day, $year));
+                $isWeekend = ($dow === 0 || $dow === 6);
+                $holiday = isset($holidayMap[$dateStr]) ? $holidayMap[$dateStr] : null;
+                $isHalfDay = $holiday && !empty($holiday['is_half_day']);
+                $holidayName = $holiday ? $holiday['name'] : '';
+
+                // Boyama onceligi: tatil > hafta sonu > durum rengi
+                if ($holiday) {
+                    $paint = $isHalfDay
+                        ? 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-700'
+                        : 'bg-red-100 text-red-800 border-red-300 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700';
+                } elseif ($isWeekend) {
+                    $paint = 'bg-gray-100 text-gray-500 border-gray-300 dark:bg-gray-700/50 dark:text-gray-400 dark:border-gray-600';
+                } elseif ($status) {
+                    $paint = getStatusColorClass($status);
+                } else {
+                    $paint = 'border-gray-300 dark:border-gray-600 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700';
+                }
             ?>
             <button type="button" onclick="setDateAndCycle('<?php echo $dateStr; ?>')"
+                    title="<?php echo $holidayName !== '' ? escapeHtml($holidayName . ($isHalfDay ? ' (yarım gün)' : '')) : ($isWeekend ? 'Hafta sonu' : ''); ?>"
                     class="text-center text-[10px] border transition-all py-1 rounded-sm <?php
-                        echo $isSelected ? 'ring-1 ring-blue-500 border-blue-500' : ($isToday ? 'border-blue-300 bg-blue-50 dark:bg-blue-950/20' : 'border-gray-300 dark:border-gray-600');
-                        echo $status ? ' ' . getStatusColorClass($status) : ' text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700';
+                        echo $paint;
+                        if ($isSelected) echo ' ring-1 ring-blue-500 border-blue-500';
+                        elseif ($isToday) echo ' ring-1 ring-blue-400';
                     ?>">
                 <div class="font-medium leading-tight"><?php echo $day; ?></div>
-                <?php if ($status === STATUS_OFFICE): ?><div class="leading-tight">🏢</div>
+                <?php if ($holiday): ?><div class="leading-tight"><?php echo $isHalfDay ? '🕐' : '🎉'; ?></div>
+                <?php elseif ($status === STATUS_OFFICE): ?><div class="leading-tight">🏢</div>
                 <?php elseif ($status === STATUS_REMOTE): ?><div class="leading-tight">🏠</div>
                 <?php elseif ($status === STATUS_LEAVE): ?><div class="leading-tight">🌴</div>
                 <?php elseif ($status === STATUS_SICK): ?><div class="leading-tight">🤒</div><?php endif; ?>
@@ -247,8 +274,11 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
             <?php endfor; ?>
         </div>
 
-        <div class="flex gap-4 mt-1 text-[10px] text-gray-500">
-            <span>🏢</span><span>🏠</span><span>🌴</span><span>🤒</span>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[10px] text-gray-500 dark:text-gray-400">
+            <span>🏢 Ofiste</span><span>🏠 Remote</span><span>🌴 İzinli</span><span>🤒 Hasta</span>
+            <span class="text-red-600 dark:text-red-400">🎉 Resmi tatil</span>
+            <span class="text-orange-600 dark:text-orange-400">🕐 Yarım gün</span>
+            <span class="text-gray-500">Hafta sonu</span>
         </div>
     </div>
 </div>

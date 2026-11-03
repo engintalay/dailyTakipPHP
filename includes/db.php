@@ -634,8 +634,8 @@ function getHoliday($date) {
     return db_pdo_get_holiday($date);
 }
 
-function saveHoliday($date, $name) {
-    return db_pdo_save_holiday($date, $name, false);
+function saveHoliday($date, $name, $isHalfDay = false) {
+    return db_pdo_save_holiday($date, $name, false, $isHalfDay);
 }
 
 function deleteHoliday($date) {

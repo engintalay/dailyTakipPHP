@@ -200,14 +200,14 @@ SUPER_ADMIN üye olarak eklenmez; sistemin tamamında (tüm projelerde) yetkilid
 | Dashboard | `index.php` | Günlük özet: durumlar, notlar, katılım |
 | Daily Notlar | `pages/daily.php` | Not ekleme / listeleme / arama |
 | Todo İşler | `pages/todos.php` | Görevler, atamalar, alt görevler |
-| Durum Takibi | `pages/status.php` | Ofis/uzaktan/izin durumları |
+| Durum Takibi | `pages/status.php` | Ofis/uzaktan/izin durumları; takvimde hafta sonu (gri), resmi tatil (kırmızı 🎉) ve yarım gün tatili (turuncu 🕐) boyalı |
 | Ekip Takvimi | `pages/team-status.php` | Tüm ekibin takvimi |
 | Nöbet Takvimi | `pages/oncall.php` | Nöbet ekibi + atamalar |
 | Katılım | `pages/attendance.php` | Katılım kayıtları |
 | Arama | `pages/search.php` | Not / görev arama |
 | Proje Yönetimi | `pages/admin/projects.php` | Proje oluştur, üye ekle/rol ata (SUPER_ADMIN) |
 | Kullanıcı Yönetimi | `pages/admin/users.php` | Kullanıcı oluştur, rol ata (SUPER_ADMIN) |
-| Tatiller | `pages/admin/holidays.php` | Proje / global tatil günleri |
+| Tatiller | `pages/admin/holidays.php` | Proje / global tatil günleri; **Yarım gün** işaretlenebilir (`upgrade_holidays_half_day.sql` gerekli) |
 | Jira İşleri | `pages/admin/jira-tasks.php` | İş listesi ve durumları |
 | Değerlendirme | `pages/admin/evaluations.php` | Dönem, kriter, puanlama |
 

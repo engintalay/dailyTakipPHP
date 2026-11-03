@@ -988,8 +988,9 @@ function db_pdo_get_holiday($date) {
     return db_pdo_fetch($sql, array('date' => $date, 'project_id' => $project_id));
 }
 
-function db_pdo_save_holiday($date, $name, $isGlobal = false) {
+function db_pdo_save_holiday($date, $name, $isGlobal = false, $isHalfDay = false) {
     $isGlobal = $isGlobal ? 1 : 0;
+    $isHalfDay = $isHalfDay ? true : false;
     if ($isGlobal) {
         $project_id = null;
     } else {
@@ -1000,11 +1001,11 @@ function db_pdo_save_holiday($date, $name, $isGlobal = false) {
     $existing = db_pdo_get_holiday($date);
     
     if ($existing) {
-        $sql = "UPDATE holidays SET name = :name, is_global = :is_global WHERE date = :date AND project_id = :project_id RETURNING *";
-        return db_pdo_fetch($sql, array('name' => $name, 'is_global' => $isGlobal, 'date' => $date, 'project_id' => $project_id));
+        $sql = "UPDATE holidays SET name = :name, is_global = :is_global, is_half_day = :is_half_day WHERE date = :date AND project_id = :project_id RETURNING *";
+        return db_pdo_fetch($sql, array('name' => $name, 'is_global' => $isGlobal, 'is_half_day' => $isHalfDay, 'date' => $date, 'project_id' => $project_id));
     } else {
-        $sql = "INSERT INTO holidays (date, name, project_id, is_global) VALUES (:date, :name, :project_id, :is_global) RETURNING *";
-        return db_pdo_insert($sql, array('date' => $date, 'name' => $name, 'project_id' => $project_id, 'is_global' => $isGlobal));
+        $sql = "INSERT INTO holidays (date, name, project_id, is_global, is_half_day) VALUES (:date, :name, :project_id, :is_global, :is_half_day) RETURNING *";
+        return db_pdo_insert($sql, array('date' => $date, 'name' => $name, 'project_id' => $project_id, 'is_global' => $isGlobal, 'is_half_day' => $isHalfDay));
     }
 }
 
