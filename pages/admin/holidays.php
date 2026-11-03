@@ -9,6 +9,15 @@ $isAdmin = isAdmin($currentUser);
 $pageTitle = 'Tatil Yönetimi';
 $currentPath = 'pages/admin/holidays.php';
 
+// Eksik DB kolonu (migration) icin dost hata mesaji
+function _holiday_db_hint($e) {
+    $msg = $e->getMessage();
+    if (strpos($msg, 'is_half_day') !== false) {
+        return 'Veritabanı güncellenmemiş: lütfen sunucuda çalıştırın — sudo -u postgres psql -d dailytakip -f /var/www/html/dailyTakip/upgrade_holidays_half_day.sql';
+    }
+    return 'Veritabanı hatası: ' . $msg;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$isAdmin) {
         http_response_code(403);
@@ -22,8 +31,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $name = trim(isset($_POST['name']) ? $_POST['name'] : '');
             $isHalfDay = !empty($_POST['is_half_day']);
             if ($date && $name) {
-                saveHoliday($date, $name, $isHalfDay);
-                flash('success', $isHalfDay ? 'Yarım gün tatili kaydedildi' : 'Tatil kaydedildi');
+                try {
+                    saveHoliday($date, $name, $isHalfDay);
+                    flash('success', $isHalfDay ? 'Yarım gün tatili kaydedildi' : 'Tatil kaydedildi');
+                } catch (PDOException $e) {
+                    flash('error', _holiday_db_hint($e));
+                }
             } else {
                 flash('error', 'Tarih ve açıklama gerekli');
             }
@@ -31,8 +44,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $date = isset($_POST['date']) ? $_POST['date'] : '';
             $h = getHoliday($date);
             if ($date && $h) {
-                saveHoliday($date, $h['name'], !empty($_POST['is_half_day']));
-                flash('success', 'Güncellendi');
+                try {
+                    saveHoliday($date, $h['name'], !empty($_POST['is_half_day']));
+                    flash('success', 'Güncellendi');
+                } catch (PDOException $e) {
+                    flash('error', _holiday_db_hint($e));
+                }
             }
         } elseif ($action === 'delete') {
             $date = isset($_POST['date']) ? $_POST['date'] : '';
