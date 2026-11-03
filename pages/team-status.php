@@ -35,6 +35,12 @@ foreach ($statuses as $s) {
     $statusMap[$s['user_id'] . '-' . $s['date']] = $s['type'];
 }
 
+// Tatil boyamasi icin: resmi tatiller (tam gun / yarim gun)
+$holidayMap = array();
+foreach (getHolidays() as $h) {
+    $holidayMap[$h['date']] = $h;
+}
+
 // Handle click to cycle status
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $csrf = isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '';
@@ -99,11 +105,25 @@ $currentPath = 'pages/team-status.php';
                         $isToday = $dateStr === $today;
                         $dayNames = array('Pzt','Sal','Çar','Per','Cum','Cmt','Paz');
                         $dayName = $dayNames[$dow === 0 ? 6 : $dow - 1];
+                        $holiday = isset($holidayMap[$dateStr]) ? $holidayMap[$dateStr] : null;
+                        $isHalfDay = $holiday && !empty($holiday['is_half_day']);
+                        $holidayName = $holiday ? $holiday['name'] . ($isHalfDay ? ' (yarım gün)' : '') : '';
+                        // Baslik boyamasi: tatil > hafta sonu
+                        if ($holiday) {
+                            $headPaint = $isHalfDay
+                                ? 'bg-orange-200 text-orange-900 dark:bg-orange-800 dark:text-orange-100'
+                                : 'bg-red-200 text-red-900 dark:bg-red-800 dark:text-red-100';
+                        } elseif ($isWeekend) {
+                            $headPaint = 'bg-slate-200 text-slate-800 dark:bg-slate-600 dark:text-white';
+                        } else {
+                            $headPaint = '';
+                        }
                     ?>
-                    <th title="<?php echo $isToday ? 'Bugün' : ''; ?>" class="text-center p-1 font-medium min-w-[28px] <?php echo $isWeekend ? 'bg-slate-200 text-slate-800 dark:bg-slate-600 dark:text-white' : ''; ?> <?php echo $isToday ? 'bg-blue-200 text-blue-950 ring-2 ring-blue-600 ring-inset dark:bg-blue-900 dark:text-blue-100 dark:ring-blue-400' : ''; ?>">
+                    <th title="<?php echo $holidayName !== '' ? escapeHtml($holidayName) : ($isToday ? 'Bugün' : ($isWeekend ? 'Hafta sonu' : '')); ?>" class="text-center p-1 font-medium min-w-[28px] <?php echo $headPaint; ?> <?php echo $isToday ? 'bg-blue-200 text-blue-950 ring-2 ring-blue-600 ring-inset dark:bg-blue-900 dark:text-blue-100 dark:ring-blue-400' : ''; ?>">
                         <div><?php echo $day; ?></div>
                         <div class="text-gray-500 dark:text-gray-400"><?php echo $dayName; ?></div>
-                        <?php if ($isToday): ?><div class="text-[9px] font-bold text-blue-700 dark:text-blue-200">Bugün</div><?php endif; ?>
+                        <?php if ($holiday): ?><div class="text-[9px] font-bold <?php echo $isHalfDay ? 'text-orange-700 dark:text-orange-200' : 'text-red-700 dark:text-red-200'; ?>"><?php echo $isHalfDay ? 'Yarım' : 'Tatil'; ?></div>
+                        <?php elseif ($isToday): ?><div class="text-[9px] font-bold text-blue-700 dark:text-blue-200">Bugün</div><?php endif; ?>
                     </th>
                     <?php endfor; ?>
                 </tr>
@@ -118,14 +138,31 @@ $currentPath = 'pages/team-status.php';
                         $dow = (int)date('w', mktime(0, 0, 0, $month, $day, $year));
                         $isWeekend = $dow === 0 || $dow === 6;
                         $isToday = $dateStr === $today;
+                        $holiday = isset($holidayMap[$dateStr]) ? $holidayMap[$dateStr] : null;
+                        $isHalfDay = $holiday && !empty($holiday['is_half_day']);
+                        $cellTitle = $holiday ? $holiday['name'] . ($isHalfDay ? ' (yarım gün)' : '') : '';
+                        // Boyama onceligi: tatil > hafta sonu > durum rengi (status.php ile ayni)
+                        if ($holiday) {
+                            $paint = $isHalfDay
+                                ? 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-700'
+                                : 'bg-red-100 text-red-800 border-red-300 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700';
+                        } elseif ($isWeekend) {
+                            $paint = 'bg-slate-100 dark:bg-slate-800';
+                        } elseif ($status) {
+                            $paint = getStatusColorClass($status);
+                        } else {
+                            $paint = 'hover:bg-gray-100 dark:hover:bg-gray-700';
+                        }
                     ?>
                     <td onclick="cycleStatus('<?php echo $u['id']; ?>', '<?php echo $dateStr; ?>', '<?php echo $status ?: ''; ?>')"
+                        <?php if ($cellTitle !== ''): ?>title="<?php echo escapeHtml($cellTitle); ?>"<?php endif; ?>
                         class="text-center p-1 border-l border-gray-200 dark:border-gray-700 cursor-pointer transition-colors hover:ring-2 hover:ring-blue-500 hover:ring-inset <?php
-                            echo $isWeekend ? 'bg-slate-100 dark:bg-slate-800' : '';
-                            echo $isToday ? ' bg-blue-50 ring-2 ring-blue-500 ring-inset dark:bg-blue-950/40 dark:ring-blue-400' : '';
-                            echo $status ? ' ' . getStatusColorClass($status) : ' hover:bg-gray-100 dark:hover:bg-gray-700';
+                            echo $paint;
+                            echo $isToday ? ' ring-2 ring-blue-500 ring-inset dark:ring-blue-400' : '';
                         ?>">
-                        <?php if ($status): ?>
+                        <?php if ($holiday && !$status): ?>
+                            <span class="text-sm"><?php echo $isHalfDay ? '🕐' : '🎉'; ?></span>
+                        <?php elseif ($status): ?>
                             <span class="text-sm"><?php echo getStatusEmoji($status); ?></span>
                         <?php else: ?>
                             <span class="text-gray-400">-</span>
@@ -138,8 +175,10 @@ $currentPath = 'pages/team-status.php';
         </table>
     </div>
 
-    <div class="flex gap-4 text-xs text-gray-500">
+    <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
         <span class="px-2 py-1 rounded bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">Hafta sonu</span>
+        <span class="px-2 py-1 rounded bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">🎉 Resmi tatil</span>
+        <span class="px-2 py-1 rounded bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300">🕐 Yarım gün</span>
         <span>🏢 Ofis</span>
         <span>🏠 Remote</span>
         <span>🌴 İzin</span>
