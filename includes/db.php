@@ -463,6 +463,30 @@ function getTodoById($id) {
     return _pdo_normalize_todo(db_pdo_get_todo_by_id($id));
 }
 
+function getTodoCounts($userId) {
+    $default = array(
+        'assigned_open' => 0,
+        'assigned_pending' => 0,
+        'delegated_pending' => 0,
+    );
+    if (!function_exists('db_pdo_get_todo_counts')) {
+        // JSON backend: getTodos uzerinden say
+        $counts = $default;
+        foreach (getTodos(array('include_done' => 1)) as $t) {
+            $done = in_array($t['status'], array('DONE', 'COMPLETED', 'CANCELLED'), true);
+            if ($t['assigned_to'] === $userId && !$done) {
+                $counts['assigned_open']++;
+                if ($t['status'] === 'TODO') $counts['assigned_pending']++;
+            }
+            if ($t['creator_id'] === $userId && $t['assigned_to'] !== $userId && $t['status'] === 'TODO') {
+                $counts['delegated_pending']++;
+            }
+        }
+        return $counts;
+    }
+    return db_pdo_get_todo_counts($userId);
+}
+
 function createTodo($creatorId, $title, $description = '', $assignedTo = '', $dueDate = '', $priority = 'NORMAL', $parentId = '') {
     $todo = db_pdo_create_todo(generateId(), $creatorId, $title, $description, $assignedTo, $dueDate, $priority, $parentId);
     return _pdo_normalize_todo($todo);

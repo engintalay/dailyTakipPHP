@@ -804,6 +804,30 @@ function db_pdo_get_todo_by_id($id) {
     return db_pdo_fetch($sql, array('id' => $id, 'project_id' => $project_id));
 }
 
+/**
+ * Dashboard icin todo sayaclari (tek sorgu, proje bazli).
+ * - assigned_open:    bana atanan ve acik (TODO / IN_PROGRESS)
+ * - assigned_pending: bana atanan ama henuz baslamamis (TODO)
+ * - delegated_pending: baska birine atadigim ve henuz baslamamis (TODO)
+ */
+function db_pdo_get_todo_counts($userId) {
+    $project_id = db_pdo_get_project_id();
+    $sql = "
+        SELECT
+            SUM(CASE WHEN assigned_to = :uid AND status IN ('TODO', 'IN_PROGRESS') THEN 1 ELSE 0 END) AS assigned_open,
+            SUM(CASE WHEN assigned_to = :uid AND status = 'TODO' THEN 1 ELSE 0 END) AS assigned_pending,
+            SUM(CASE WHEN creator_id = :uid AND assigned_to <> :uid AND status = 'TODO' THEN 1 ELSE 0 END) AS delegated_pending
+        FROM todos
+        WHERE project_id = :project_id
+    ";
+    $row = db_pdo_fetch($sql, array('uid' => $userId, 'project_id' => $project_id));
+    return array(
+        'assigned_open'    => isset($row['assigned_open']) && $row['assigned_open'] !== null ? (int)$row['assigned_open'] : 0,
+        'assigned_pending' => isset($row['assigned_pending']) && $row['assigned_pending'] !== null ? (int)$row['assigned_pending'] : 0,
+        'delegated_pending'=> isset($row['delegated_pending']) && $row['delegated_pending'] !== null ? (int)$row['delegated_pending'] : 0,
+    );
+}
+
 function db_pdo_create_todo($id, $creatorId, $title, $description = '', $assignedTo = '', $dueDate = '', $priority = 'NORMAL', $parentId = '') {
     $project_id = db_pdo_get_project_id();
     $assignedTo = $assignedTo ? $assignedTo : $creatorId;

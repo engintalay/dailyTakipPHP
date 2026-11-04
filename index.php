@@ -34,6 +34,9 @@ $missingUsers = array_filter($users, function($u) use ($userIdsWithNote) {
     return !in_array($u['id'], $userIdsWithNote);
 });
 
+// Todo sayaclari: bana atanan / bekleyen / baska birine atadigim ve baslamamis
+$todoCounts = getTodoCounts($effectiveUserId);
+
 $pageTitle = 'Dashboard';
 $currentPath = 'index.php';
 ?>
@@ -94,6 +97,39 @@ $currentPath = 'index.php';
         </div>
     </div>
     <?php endif; ?>
+
+    <!-- Todo Ozet -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <a href="<?php echo APP_URL; ?>pages/todos.php?filter=my"
+           class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 hover:border-blue-400 dark:hover:border-blue-600 transition-colors block">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Bana Atanan (Bekleyen)</span>
+                <span class="text-lg">📥</span>
+            </div>
+            <div class="text-3xl font-bold mt-2 text-blue-600 dark:text-blue-400"><?php echo (int)$todoCounts['assigned_open']; ?></div>
+            <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">Başlamış + başlamamış, tamamlanmamış işlerim</p>
+        </a>
+
+        <a href="<?php echo APP_URL; ?>pages/todos.php?filter=my"
+           class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 hover:border-amber-400 dark:hover:border-amber-600 transition-colors block">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Henüz Başlamadıklarım</span>
+                <span class="text-lg">⏳</span>
+            </div>
+            <div class="text-3xl font-bold mt-2 text-amber-600 dark:text-amber-400"><?php echo (int)$todoCounts['assigned_pending']; ?></div>
+            <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">Bana atanan, bekleyen (TODO) işler</p>
+        </a>
+
+        <a href="<?php echo APP_URL; ?>pages/todos.php?filter=my"
+           class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 hover:border-purple-400 dark:hover:border-purple-600 transition-colors block">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Atadığım, Başlanmayan</span>
+                <span class="text-lg">📤</span>
+            </div>
+            <div class="text-3xl font-bold mt-2 text-purple-600 dark:text-purple-400"><?php echo (int)$todoCounts['delegated_pending']; ?></div>
+            <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">Başkasına verdiğim ve başlanmamış işler</p>
+        </a>
+    </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <!-- Bugün Kim Nerede? -->
