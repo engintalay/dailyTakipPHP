@@ -167,6 +167,29 @@ sudo -u postgres psql -d dailytakip -f upgrade_v2_1.sql
 - `users.user_type` eklenir; mevcut kullanıcıların tamamı `PROGRAMMER` işaretlenir.
 - `coordinator_manager` tablosu yoksa oluşturulur (varsa dokunulmaz).
 
+### 4.6 Yeni PostgreSQL sunucusuna geçiş (dump ile)
+
+Tabloların yeni sunucuda olacağı bir dump'ınız varsa `db_init.sh`'i **çalıştırmayın** (şemayı tekrar oluşturur). Bunun yerine `setup_new_pg.sh`:
+
+```bash
+# 1) Kullanıcı (rol) + boş veritabanını oluştur (şifre sorar)
+sudo ./setup_new_pg.sh init
+
+# 2) Dump'ı yükle + tablo sahipliklerini kullanıcıya devret
+sudo ./setup_new_pg.sh restore /yol/dailytakip.dump
+
+# 3) (İsteğe bağlı) uygulama kullanıcısıyla bağlantı testi
+DB_PASS=... ./setup_new_pg.sh test
+```
+
+- Dump formatı otomatik algılanır: `pg_restore` (özel format), `.gz` veya düz SQL.
+- DB `UTF8` + template1'in locale'i ile oluşturulur (Türkçe karakter/`LOWER()` uyumu).
+- Restore sonrası `owner-fix` çalıştığı için tüm tablolar `dailytakip_user`'a ait olur.
+- Uzak sunucuda: `pg_hba.conf`'a `host dailytakip dailytakip_user <WEB_IP>/32 <md5|scram-sha-256>` satırı ekleyin, `postgresql.conf`'ta `listen_addresses = '*'`, sonra `sudo systemctl reload postgresql`.
+- `config.php` içindeki `DB_HOST` (gerekirse), `DB_PASS` yeni değerlere güncellenmeli.
+
+> Not: `upgrade_*..sql` gibi şema yükseltmelerini yeni sunucuda çalıştırdıysanız hemen `sudo ./setup_new_pg.sh owner-fix` çalıştırın; tabloları `postgres` oluşturmuşsa sahiplik uygulama kullanıcısına devredilir.
+
 ## 5. Kullanım
 
 ### 5.1 Roller ve yetkiler
