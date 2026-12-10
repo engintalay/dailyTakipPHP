@@ -1043,6 +1043,40 @@ function db_pdo_delete_holiday($date) {
 }
 
 /**
+ * Tatil kaydini gunceller. Tarih degisebilir.
+ * Donus: guncellenen kayit veya hata durumunda false.
+ */
+function db_pdo_update_holiday($originalDate, $newDate, $name, $isHalfDay = false) {
+    $project_id = db_pdo_get_project_id();
+    $isHalfDay = $isHalfDay ? 1 : 0;
+
+    $existing = db_pdo_get_holiday($originalDate);
+    if (!$existing) {
+        return false;
+    }
+
+    // Tarih degisiyorsa hedef tarihte cakisma olmamali
+    if ($newDate !== $originalDate) {
+        $target = db_pdo_get_holiday($newDate);
+        if ($target) {
+            return false;
+        }
+    }
+
+    $sql = "UPDATE holidays
+            SET date = :new_date, name = :name, is_half_day = :is_half_day
+            WHERE date = :original_date AND project_id = :project_id
+            RETURNING *";
+    return db_pdo_fetch($sql, array(
+        'new_date' => $newDate,
+        'name' => $name,
+        'is_half_day' => $isHalfDay,
+        'original_date' => $originalDate,
+        'project_id' => $project_id
+    ));
+}
+
+/**
  * ==================== JIRA TASKS FUNCTIONS ====================
  */
 

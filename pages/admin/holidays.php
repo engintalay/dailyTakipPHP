@@ -27,29 +27,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (verifyCsrfToken($csrf)) {
         $action = isset($_POST['action']) ? $_POST['action'] : '';
         if ($action === 'save') {
-            $date = isset($_POST['date']) ? $_POST['date'] : '';
+            $date = isset($_POST['date']) ? trim($_POST['date']) : '';
             $name = trim(isset($_POST['name']) ? $_POST['name'] : '');
             $isHalfDay = !empty($_POST['is_half_day']);
+            $originalDate = isset($_POST['original_date']) ? trim($_POST['original_date']) : '';
+
             if ($date && $name) {
                 try {
-                    saveHoliday($date, $name, $isHalfDay);
-                    flash('success', $isHalfDay ? 'Yarım gün tatili kaydedildi' : 'Tatil kaydedildi');
+                    if ($originalDate !== '') {
+                        $updated = updateHoliday($originalDate, $date, $name, $isHalfDay);
+                        if ($updated) {
+                            flash('success', 'Tatil güncellendi');
+                        } else {
+                            flash('error', 'Güncelleme başarısız: kayıt bulunamadı veya hedef tarihte zaten bir tatil var');
+                        }
+                    } else {
+                        saveHoliday($date, $name, $isHalfDay);
+                        flash('success', $isHalfDay ? 'Yarım gün tatili kaydedildi' : 'Tatil kaydedildi');
+                    }
                 } catch (PDOException $e) {
                     flash('error', _holiday_db_hint($e));
                 }
             } else {
                 flash('error', 'Tarih ve açıklama gerekli');
-            }
-        } elseif ($action === 'update_half_day') {
-            $date = isset($_POST['date']) ? $_POST['date'] : '';
-            $h = getHoliday($date);
-            if ($date && $h) {
-                try {
-                    saveHoliday($date, $h['name'], !empty($_POST['is_half_day']));
-                    flash('success', 'Güncellendi');
-                } catch (PDOException $e) {
-                    flash('error', _holiday_db_hint($e));
-                }
             }
         } elseif ($action === 'delete') {
             $date = isset($_POST['date']) ? $_POST['date'] : '';
@@ -76,7 +76,8 @@ include __DIR__ . '/../../includes/header.php';
             <h1 class="text-2xl font-bold">Tatil Yönetimi</h1>
         </div>
         <?php if ($isAdmin): ?>
-        <button onclick="document.getElementById('addForm').classList.toggle('hidden'); this.textContent = document.getElementById('addForm').classList.contains('hidden') ? '+ Yeni Tatil' : 'İptal';"
+        <button type="button" onclick="toggleHolidayForm()"
+                id="holidayFormToggle"
                 class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">+ Yeni Tatil</button>
         <?php endif; ?>
     </div>
@@ -85,23 +86,28 @@ include __DIR__ . '/../../includes/header.php';
     <form id="addForm" method="POST" class="hidden bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 space-y-4">
         <input type="hidden" name="action" value="save">
         <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+        <input type="hidden" name="original_date" id="holidayOriginalDate" value="">
+        <h2 id="holidayFormTitle" class="text-lg font-semibold">Yeni Tatil</h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
                 <label class="block text-sm font-medium mb-1">Tarih</label>
-                <input type="date" name="date" required
+                <input type="date" name="date" id="holidayDate" required
                        class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700">
             </div>
             <div>
                 <label class="block text-sm font-medium mb-1">Tatil Adı</label>
-                <input type="text" name="name" required placeholder="Örn: Ramazan Bayramı"
+                <input type="text" name="name" id="holidayName" required placeholder="Örn: Ramazan Bayramı"
                        class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700">
             </div>
         </div>
         <label class="flex items-center gap-2 text-sm cursor-pointer">
-            <input type="checkbox" name="is_half_day" value="1" class="rounded">
+            <input type="checkbox" name="is_half_day" id="holidayHalfDay" value="1" class="rounded">
             <span>Yarım gün <span class="text-xs text-gray-500 dark:text-gray-400">(takvimde turuncu gösterilir)</span></span>
         </label>
-        <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">Kaydet</button>
+        <div class="flex items-center gap-2">
+            <button type="submit" id="holidaySubmitBtn" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">Kaydet</button>
+            <button type="button" onclick="resetHolidayForm()" class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm hover:bg-gray-100 dark:hover:bg-gray-700">Vazgeç</button>
+        </div>
     </form>
     <?php endif; ?>
 
@@ -134,15 +140,9 @@ include __DIR__ . '/../../includes/header.php';
                     </td>
                     <td class="p-3 text-right space-x-2">
                         <?php if ($isAdmin): ?>
-                        <form method="POST" style="display:inline">
-                            <input type="hidden" name="action" value="update_half_day">
-                            <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
-                            <input type="hidden" name="date" value="<?php echo $h['date']; ?>">
-                            <label class="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 cursor-pointer align-middle">
-                                <input type="checkbox" name="is_half_day" value="1" class="rounded" <?php echo !empty($h['is_half_day']) ? 'checked' : ''; ?> onchange="this.form.submit()">
-                                Yarım gün
-                            </label>
-                        </form>
+                        <button type="button"
+                                onclick='editHoliday(<?php echo escapeHtml(json_encode($h['date'])); ?>, <?php echo escapeHtml(json_encode($h['name'])); ?>, <?php echo !empty($h['is_half_day']) ? 'true' : 'false'; ?>)'
+                                class="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400">Düzenle</button>
                         <form method="POST" style="display:inline" onsubmit="return confirm('Bu tatili silmek istediğinize emin misiniz?');">
                             <input type="hidden" name="action" value="delete">
                             <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
@@ -162,5 +162,51 @@ include __DIR__ . '/../../includes/header.php';
         Tatiller nöbet takviminde otomatik olarak hariç tutulur. Her yıl güncellenmesi gerekebilir.
     </p>
 </div>
+
+<?php if ($isAdmin): ?>
+<script>
+    function toggleHolidayForm() {
+        var form = document.getElementById('addForm');
+        if (!form) return;
+        if (form.classList.contains('hidden')) {
+            resetHolidayForm();
+            form.classList.remove('hidden');
+        } else {
+            form.classList.add('hidden');
+        }
+        updateHolidayToggle();
+    }
+
+    function updateHolidayToggle() {
+        var form = document.getElementById('addForm');
+        var btn = document.getElementById('holidayFormToggle');
+        if (!form || !btn) return;
+        btn.textContent = form.classList.contains('hidden') ? '+ Yeni Tatil' : 'İptal';
+    }
+
+    function editHoliday(date, name, isHalfDay) {
+        var form = document.getElementById('addForm');
+        if (!form) return;
+        document.getElementById('holidayOriginalDate').value = date;
+        document.getElementById('holidayDate').value = date;
+        document.getElementById('holidayName').value = name;
+        document.getElementById('holidayHalfDay').checked = !!isHalfDay;
+        document.getElementById('holidayFormTitle').textContent = 'Tatili Güncelle';
+        document.getElementById('holidaySubmitBtn').textContent = 'Güncelle';
+        form.classList.remove('hidden');
+        updateHolidayToggle();
+        form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function resetHolidayForm() {
+        var form = document.getElementById('addForm');
+        if (!form) return;
+        form.reset();
+        document.getElementById('holidayOriginalDate').value = '';
+        document.getElementById('holidayFormTitle').textContent = 'Yeni Tatil';
+        document.getElementById('holidaySubmitBtn').textContent = 'Kaydet';
+    }
+</script>
+<?php endif; ?>
 
 <?php include __DIR__ . '/../../includes/footer.php'; ?>

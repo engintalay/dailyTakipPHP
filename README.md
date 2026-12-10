@@ -415,6 +415,34 @@ php superAdminReset.php --email=admin@ornek.com --name="Sistem Yöneticisi" --pa
 
 > ⚠️ Super admin şifresi paylaşıldığı için bu özellik yalnızca güvenilir koordinatör/PM'lere açılmalıdır. Şüpheli durumda `superAdminReset.php` ile şifreyi değiştirin.
 
+### 6.6 `sync_sybase_holidays.php` — Sybase'den tatil senkronizasyonu
+
+Sybase ASE üzerindeki `EVDO..PTATILGUNLERI` ve `EVDO..PYARIM_CALISMA_GUNLERI` tablolarından tatilleri çekip PostgreSQL `holidays` tablosuna yazar.
+
+```bash
+# Önce dry-run (hiçbir şey yazmaz)
+SYBASE_PASS='***' php sync_sybase_holidays.php --dry-run
+
+# Gerçek senkronizasyon (bu yılın başından itibaren)
+SYBASE_PASS='***' php sync_sybase_holidays.php
+
+# Belirli tarihten itibaren / belirli proje
+SYBASE_PASS='***' php sync_sybase_holidays.php --from=2026-01-01 --project=1
+```
+
+| Ortam değişkeni | Varsayılan | Açıklama |
+|---|---|---|
+| `SYBASE_HOST` | `10.251.65.134` | Sybase sunucusu |
+| `SYBASE_PORT` | `4300` | Sybase portu |
+| `SYBASE_USER` | `sa` | Kullanıcı |
+| `SYBASE_PASS` | — | **Zorunlu**; koda/git'e yazılmaz |
+| `SYBASE_DB` | `EVDO` | Veritabanı |
+
+- `PTATILGUNLERI`: `ILKTATILGUNU`–`SONTATILGUNU` aralığı günlere açılır, tam gün olarak yazılır.
+- `PYARIM_CALISMA_GUNLERI`: her tarih yarım gün olarak yazılır; aynı tarih tam gün ise tam gün önceliklidir.
+- Mevcut kayıtlar ad/yarım gün farkı varsa güncellenir, aynıysa atlanır.
+- `pdo_dblib` (FreeTDS) gerektirir; sunucuda kurulu olmalıdır.
+
 ## 7. Sorun Giderme
 
 | Belirti | Sebep | Çözüm |

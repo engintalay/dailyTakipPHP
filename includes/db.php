@@ -666,6 +666,10 @@ function deleteHoliday($date) {
     return db_pdo_delete_holiday($date);
 }
 
+function updateHoliday($originalDate, $newDate, $name, $isHalfDay = false) {
+    return db_pdo_update_holiday($originalDate, $newDate, $name, $isHalfDay);
+}
+
 /* ----------------------------- jira tasks -------------------------- */
 
 function _pdo_normalize_jira_task($task) {
