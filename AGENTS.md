@@ -72,3 +72,10 @@ SUPER_ADMIN (idari)
 - Bu ortamda uygulama sürümleri (PHP, PostgreSQL vb.) ve sunucu genel ayarları (servisler, paketler, izinler) **doğrudan değiştirilemez**.
 - Sürüm/ayar değişikliği gereken durumlarda kullanıcı **bilgilendirilmeli** ve gerekli değişiklik **kullanıcıdan istenmelidir**; aksi halde uygulamanın çalıştığı sunucuda gerekli değişiklikler yapılamaz.
 - Kod değişiklikleri dosya sistemi üzerinden yapılabilir; sunucu tarafı işlemler (servis başlatma, paket kurma, DB kullanıcı oluşturma vb.) için kullanıcıya talimat ver.
+
+### Veritabanı erişimi (ÖNEMLİ)
+
+- Proje uzaktan mount edilmiş bir SSH klasörü üzerinde geliştirilir; bu makinede **PostgreSQL/Sybase bağlantısı yoktur**.
+- PHP ile veritabanına bağlanan kodlar (`status.php`, migration, `superAdminReset.php`, veri sorguları, Sybase senkron scriptleri) burada **hata verir veya hiç bağlanmaz**.
+- Bu ortamda yalnızca `php -l` ile sözdizimi kontrolü yapılabilir. DB'ye bağlanan doğrulamalar **sunucuda** yapılmalıdır.
+- DB erişimi gerektiren testler için kullanıcıya sunucuda çalıştırılacak komutlar verilir; sonuç kullanıcıdan alınır.
