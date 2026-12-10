@@ -212,3 +212,134 @@ function getEffectiveUserId() {
     }
     return $_SESSION['user_id'];
 }
+
+/* ------------------- Super Admin'e gecici yukseltme ------------------- */
+
+/**
+ * Koordinator / Proje Yoneticisi super admin sifresiyle oturumunu
+ * SUPER_ADMIN moduna yukseltebilir.
+ */
+function canElevateToSuperAdmin($user = null) {
+    if (!$user) $user = getCurrentUser();
+    if (!$user || !isset($user['role'])) return false;
+    if (isImpersonating()) return false;
+    if ($user['role'] === 'SUPER_ADMIN') return false;
+    return in_array($user['role'], array('COORDINATOR', 'PROJECT_MANAGER'), true);
+}
+
+function isElevatedSuperAdmin() {
+    return isset($_SESSION['elevated_from_user_id']);
+}
+
+/**
+ * Super admin e-posta + sifre ile oturumu SUPER_ADMIN'e yukseltir.
+ * Basarida array('success' => true), hatada array('error' => '...') doner.
+ */
+function elevateToSuperAdmin($superAdminEmail, $superAdminPassword) {
+    $currentUser = getCurrentUser();
+    if (!canElevateToSuperAdmin($currentUser)) {
+        return array('error' => 'Bu islem icin yetkiniz yok');
+    }
+
+    // Brute-force siniri: 10 dakika icinde en fazla 5 hatali deneme
+    $now = time();
+    $attempts = isset($_SESSION['elevate_attempts']) && is_array($_SESSION['elevate_attempts'])
+        ? $_SESSION['elevate_attempts'] : array();
+    $attempts = array_values(array_filter($attempts, function ($t) use ($now) {
+        return ($now - (int)$t) < 600;
+    }));
+    if (count($attempts) >= 5) {
+        $_SESSION['elevate_attempts'] = $attempts;
+        return array('error' => 'Cok fazla hatali deneme. Lutfen 10 dakika sonra tekrar deneyin.');
+    }
+
+    $email = trim((string)$superAdminEmail);
+    $target = $email !== '' ? getUserByEmail($email) : null;
+
+    $valid = $target
+        && !empty($target['is_active'])
+        && isset($target['role']) && $target['role'] === 'SUPER_ADMIN'
+        && isset($target['password_hash'])
+        && verifyPassword((string)$superAdminPassword, $target['password_hash']);
+
+    if (!$valid) {
+        $attempts[] = $now;
+        $_SESSION['elevate_attempts'] = $attempts;
+        error_log('superadmin elevation failed: from=' . $currentUser['id'] . ' target=' . $email);
+        return array('error' => 'E-posta veya sifre hatali');
+    }
+
+    // Mevcut kimligi sakla (geri donus icin)
+    $_SESSION['elevated_from_user_id'] = $currentUser['id'];
+    $_SESSION['elevated_from_name'] = $currentUser['name'];
+    $_SESSION['elevated_from_email'] = $currentUser['email'];
+    $_SESSION['elevated_from_role'] = $currentUser['role'];
+    $_SESSION['elevated_from_project_id'] = isset($_SESSION['project_id']) ? (int)$_SESSION['project_id'] : null;
+    $_SESSION['elevated_at'] = $now;
+    $_SESSION['elevated_to_user_id'] = $target['id'];
+    $_SESSION['elevated_to_email'] = $target['email'];
+
+    // Oturumu super admin olarak ayarla
+    $_SESSION['user_id'] = $target['id'];
+    $_SESSION['user_name'] = $target['name'];
+    $_SESSION['user_email'] = $target['email'];
+    $_SESSION['role'] = $target['role'];
+    $_SESSION['login_time'] = $now;
+    unset($_SESSION['elevate_attempts']);
+
+    // Super admin icin ilk aktif projeyi sec
+    if (function_exists('db_pdo_fetch')) {
+        try {
+            $project = db_pdo_fetch("SELECT id FROM projects WHERE is_active = true ORDER BY id LIMIT 1");
+            if ($project) $_SESSION['project_id'] = (int)$project['id'];
+        } catch (Exception $e) {
+            error_log('superadmin elevation project: ' . $e->getMessage());
+        }
+    }
+
+    session_regenerate_id(true);
+    error_log('superadmin elevation success: from=' . $currentUser['id'] . ' to=' . $target['id']);
+
+    return array('success' => true);
+}
+
+/**
+ * Yukseltilmis super admin oturumunu, yukseltmeyi yapan koordinator/PM
+ * hesabina geri dondurur.
+ */
+function stopSuperAdminElevation() {
+    if (!isElevatedSuperAdmin()) return false;
+
+    $fromId = $_SESSION['elevated_from_user_id'];
+    $fromName = isset($_SESSION['elevated_from_name']) ? $_SESSION['elevated_from_name'] : '';
+    $fromEmail = isset($_SESSION['elevated_from_email']) ? $_SESSION['elevated_from_email'] : '';
+    $fromRole = isset($_SESSION['elevated_from_role']) ? $_SESSION['elevated_from_role'] : 'COORDINATOR';
+    $fromProject = isset($_SESSION['elevated_from_project_id']) ? $_SESSION['elevated_from_project_id'] : null;
+
+    unset(
+        $_SESSION['elevated_from_user_id'],
+        $_SESSION['elevated_from_name'],
+        $_SESSION['elevated_from_email'],
+        $_SESSION['elevated_from_role'],
+        $_SESSION['elevated_from_project_id'],
+        $_SESSION['elevated_at'],
+        $_SESSION['elevated_to_user_id'],
+        $_SESSION['elevated_to_email'],
+        // Yukseltilmis oturumda baslatilan impersonation varsa temizle
+        $_SESSION['impersonating_user_id']
+    );
+
+    $_SESSION['user_id'] = $fromId;
+    $_SESSION['user_name'] = $fromName;
+    $_SESSION['user_email'] = $fromEmail;
+    $_SESSION['role'] = $fromRole;
+    $_SESSION['login_time'] = time();
+    if ($fromProject) {
+        $_SESSION['project_id'] = (int)$fromProject;
+    }
+
+    session_regenerate_id(true);
+    error_log('superadmin elevation stopped: back to=' . $fromId);
+
+    return true;
+}

@@ -11,6 +11,19 @@ $effectiveUser = getEffectiveUser();
 $isImpersonating = isImpersonating();
 $impersonatedUser = $isImpersonating ? getImpersonatedUser() : null;
 $isAdmin = isAdmin($currentUser);
+$canElevateSuperAdmin = canElevateToSuperAdmin($currentUser);
+$isElevatedSuperAdmin = isElevatedSuperAdmin();
+$elevatedFromName = isset($_SESSION['elevated_from_name']) ? $_SESSION['elevated_from_name'] : '';
+$elevateError = '';
+if (isset($_GET['elevate_err'])) {
+    if ($_GET['elevate_err'] === 'empty') {
+        $elevateError = 'E-posta ve şifre gerekli';
+    } elseif ($_GET['elevate_err'] === 'csrf') {
+        $elevateError = 'Güvenlik hatası, lütfen sayfayı yenileyin';
+    } else {
+        $elevateError = 'E-posta veya şifre hatalı';
+    }
+}
 
 $pageTitle = 'Profil';
 $currentPath = 'pages/profile.php';
@@ -58,6 +71,52 @@ include __DIR__ . '/../includes/header.php';
             <?php echo escapeHtml($currentUser['name']); ?> olarak oturum açmış durumdasınız (<?php echo escapeHtml($impersonatedUser['name']); ?>)
         </p>
         <a href="<?php echo APP_URL; ?>api/impersonate.php?stop=1" class="text-sm text-amber-700 dark:text-amber-400 hover:underline">← Kendi hesabına dön</a>
+    </div>
+    <?php endif; ?>
+
+    <?php if ($isElevatedSuperAdmin): ?>
+    <div class="bg-purple-50 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800 rounded-xl p-4">
+        <div class="flex items-center gap-2 mb-2">
+            <span>🔐</span>
+            <h2 class="font-semibold text-purple-800 dark:text-purple-300">Super Admin Modu</h2>
+        </div>
+        <p class="text-sm text-purple-700 dark:text-purple-300 mb-3">
+            Super admin yetkisiyle oturum açmış durumdasınız (Kaynak: <?php echo escapeHtml($elevatedFromName); ?>)
+        </p>
+        <form action="<?php echo APP_URL; ?>api/superadmin-elevate.php" method="POST">
+            <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+            <input type="hidden" name="action" value="stop">
+            <button type="submit" class="text-sm text-purple-700 dark:text-purple-400 hover:underline">← Kendi hesabıma dön</button>
+        </form>
+    </div>
+    <?php endif; ?>
+
+    <?php if ($canElevateSuperAdmin): ?>
+    <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5">
+        <h2 class="font-semibold text-lg mb-1">Super Admin Girişi</h2>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">
+            Super admin e-posta ve şifresi ile oturumunuzu geçici olarak SUPER_ADMIN yetkisine yükseltebilirsiniz.
+        </p>
+
+        <?php if ($elevateError): ?>
+        <div class="mb-4 p-3 text-sm text-red-600 bg-red-50 dark:text-red-400 dark:bg-red-900/20 rounded-lg"><?php echo escapeHtml($elevateError); ?></div>
+        <?php endif; ?>
+
+        <form action="<?php echo APP_URL; ?>api/superadmin-elevate.php" method="POST" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+            <input type="hidden" name="action" value="elevate">
+            <div>
+                <label class="block text-sm font-medium mb-1">Super Admin E-posta</label>
+                <input type="email" name="superadmin_email" required autocomplete="off"
+                       class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700">
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-1">Super Admin Şifre</label>
+                <input type="password" name="superadmin_password" required autocomplete="off"
+                       class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700">
+            </div>
+            <button type="submit" class="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700">Super Admin Olarak Giriş Yap</button>
+        </form>
     </div>
     <?php endif; ?>
 

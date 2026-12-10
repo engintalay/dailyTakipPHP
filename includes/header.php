@@ -20,6 +20,12 @@ $showTeamManagement = !$isSuperAdmin
     && function_exists('getCoordinatorProjects')
     && !empty(getCoordinatorProjects($user['id']));
 
+// Super Admin'e gecici yukseltme (koordinator / proje yoneticisi)
+$canElevateSuperAdmin = function_exists('canElevateToSuperAdmin') && canElevateToSuperAdmin($user);
+$isElevatedSuperAdmin = function_exists('isElevatedSuperAdmin') && isElevatedSuperAdmin();
+$elevatedFromName = isset($_SESSION['elevated_from_name']) ? $_SESSION['elevated_from_name'] : '';
+$elevatedFromRole = isset($_SESSION['elevated_from_role']) ? $_SESSION['elevated_from_role'] : '';
+
 // Active project selector (PostgreSQL backend, multi-project)
 $accessibleProjects = function_exists('getAccessibleProjects') ? getAccessibleProjects() : array();
 $activeProjectId = isset($_SESSION['project_id']) ? (int)$_SESSION['project_id'] : 0;
@@ -239,6 +245,29 @@ if ($isSuperAdmin) {
                     </div>
                 </a>
 
+                <?php if ($canElevateSuperAdmin): ?>
+                <button type="button" onclick="openSuperAdminModal()"
+                        class="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-colors">
+                    <span class="text-base">🔐</span> Super Admin Girişi
+                </button>
+                <?php endif; ?>
+
+                <?php if ($isElevatedSuperAdmin): ?>
+                <div class="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg">
+                    <p class="text-xs text-purple-800 dark:text-purple-300 flex items-center gap-1">
+                        <span>🔐</span> Super Admin modundasınız
+                    </p>
+                    <p class="text-xs text-purple-700 dark:text-purple-400 mt-1">
+                        Kaynak: <?php echo escapeHtml($elevatedFromName); ?>
+                    </p>
+                    <form action="<?php echo APP_URL; ?>api/superadmin-elevate.php" method="POST" class="mt-2">
+                        <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+                        <input type="hidden" name="action" value="stop">
+                        <button type="submit" class="text-xs text-purple-700 dark:text-purple-400 hover:underline">← Kendi hesabıma dön</button>
+                    </form>
+                </div>
+                <?php endif; ?>
+
                 <?php if ($impersonated): ?>
                 <div class="px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
                     <p class="text-xs text-amber-800 dark:text-amber-300 flex items-center gap-1">
@@ -338,6 +367,22 @@ if ($isSuperAdmin) {
                         <?php echo getUserAvatar($effectiveUser['name'], 'w-7 h-7'); ?>
                         <div class="flex-1 min-w-0"><p class="text-sm font-medium truncate"><?php echo escapeHtml($effectiveUser['name']); ?></p><p class="text-xs text-gray-500 dark:text-gray-400 truncate"><?php echo escapeHtml(getRoleLabel($effectiveUser['role'])); ?></p></div>
                     </a>
+                    <?php if ($canElevateSuperAdmin): ?>
+                    <button type="button" onclick="openSuperAdminModal()" class="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-900/20">
+                        <span>🔐</span> Super Admin Girişi
+                    </button>
+                    <?php endif; ?>
+                    <?php if ($isElevatedSuperAdmin): ?>
+                    <div class="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg">
+                        <p class="text-xs text-purple-800 dark:text-purple-300">🔐 Super Admin modundasınız</p>
+                        <p class="text-xs text-purple-700 dark:text-purple-400 mt-1">Kaynak: <?php echo escapeHtml($elevatedFromName); ?></p>
+                        <form action="<?php echo APP_URL; ?>api/superadmin-elevate.php" method="POST" class="mt-2">
+                            <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+                            <input type="hidden" name="action" value="stop">
+                            <button type="submit" class="text-xs text-purple-700 dark:text-purple-400 hover:underline">← Kendi hesabıma dön</button>
+                        </form>
+                    </div>
+                    <?php endif; ?>
                     <?php if ($impersonated): ?>
                     <div class="px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
                         <p class="text-xs text-amber-800 dark:text-amber-300">👤 <?php echo escapeHtml($user['name']); ?> olarak giriş yapıyorsunuz</p>
@@ -347,6 +392,23 @@ if ($isSuperAdmin) {
                     <form action="<?php echo APP_URL; ?>api/logout.php" method="POST"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button type="submit" class="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"><span>🚪</span> Çıkış Yap</button></form>
                 </div>
             </aside>
+
+            <!-- Super Admin elevation banner -->
+            <?php if ($isElevatedSuperAdmin): ?>
+            <div class="bg-purple-50 dark:bg-purple-900/20 border-b border-purple-200 dark:border-purple-800 px-6 py-2 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="text-purple-800 dark:text-purple-300">🔐</span>
+                    <span class="text-sm font-medium text-purple-800 dark:text-purple-300">
+                        Super Admin modundasınız (Kaynak: <?php echo escapeHtml($elevatedFromName); ?>)
+                    </span>
+                </div>
+                <form action="<?php echo APP_URL; ?>api/superadmin-elevate.php" method="POST">
+                    <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+                    <input type="hidden" name="action" value="stop">
+                    <button type="submit" class="text-sm text-purple-700 dark:text-purple-400 hover:underline">Kendi hesabıma dön</button>
+                </form>
+            </div>
+            <?php endif; ?>
 
             <!-- Impersonation banner -->
             <?php if ($impersonated): ?>
@@ -359,6 +421,54 @@ if ($isSuperAdmin) {
                 </div>
                 <a href="<?php echo APP_URL; ?>api/impersonate.php?stop=1" class="text-sm text-amber-700 dark:text-amber-400 hover:underline">Kendi hesabına dön</a>
             </div>
+            <?php endif; ?>
+
+            <?php if ($canElevateSuperAdmin): ?>
+            <!-- Super Admin giris modali -->
+            <div id="superAdminModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                <div class="w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700 p-6">
+                    <div class="flex items-start justify-between mb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-gray-900 dark:text-white">Super Admin Girişi</h2>
+                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Super admin e-posta ve şifresi ile oturumunuzu yükseltin.</p>
+                        </div>
+                        <button type="button" onclick="closeSuperAdminModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl leading-none" aria-label="Kapat">&times;</button>
+                    </div>
+                    <form action="<?php echo APP_URL; ?>api/superadmin-elevate.php" method="POST" class="space-y-4">
+                        <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+                        <input type="hidden" name="action" value="elevate">
+                        <div>
+                            <label for="superadmin_email" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Super Admin E-posta</label>
+                            <input type="email" id="superadmin_email" name="superadmin_email" required autocomplete="off"
+                                   class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                   placeholder="superadmin@ornek.com">
+                        </div>
+                        <div>
+                            <label for="superadmin_password" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Super Admin Şifre</label>
+                            <input type="password" id="superadmin_password" name="superadmin_password" required autocomplete="off"
+                                   class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                   placeholder="••••••••">
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-2">
+                            <button type="button" onclick="closeSuperAdminModal()" class="px-4 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">Vazgeç</button>
+                            <button type="submit" class="px-4 py-2 text-sm rounded-lg bg-purple-600 text-white hover:bg-purple-700">Giriş Yap</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            <script>
+                function openSuperAdminModal() {
+                    var m = document.getElementById('superAdminModal');
+                    if (m) m.classList.remove('hidden');
+                }
+                function closeSuperAdminModal() {
+                    var m = document.getElementById('superAdminModal');
+                    if (m) m.classList.add('hidden');
+                }
+                document.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape') closeSuperAdminModal();
+                });
+            </script>
             <?php endif; ?>
 
             <!-- Main content area -->

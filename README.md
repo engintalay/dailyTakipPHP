@@ -394,6 +394,27 @@ php superAdminReset.php --email=admin@ornek.com --name="Sistem Yöneticisi" --pa
 - Belirtilen e-posta başka rolde kayıtlıysa o hesap SUPER_ADMIN yapılır.
 - Tüm işlem tek transaction içindedir.
 
+### 6.5 Super Admin'e geçici yükseltme (elevation)
+
+`COORDINATOR` ve `PROJECT_MANAGER` rolleri, super admin e-posta + şifresini girerek oturumlarını geçici olarak `SUPER_ADMIN` yetkisine yükseltebilir. Rol veritabanında **değişmez**; yalnızca oturum (session) bazlıdır.
+
+**Kullanım:**
+1. Koordinatör/PM olarak giriş yapın.
+2. Sol menüdeki **🔐 Super Admin Girişi** butonuna (veya Profil sayfasındaki forma) tıklayın.
+3. Super admin e-posta ve şifresini girin.
+4. Yükseltme sonrası üstte mor **"Super Admin modundasınız"** banner'ı görünür.
+5. **"Kendi hesabıma dön"** ile koordinatör/PM oturumunuza geri dönersiniz.
+
+**Güvenlik:**
+- Yalnızca `COORDINATOR` ve `PROJECT_MANAGER` rolleri yükseltebilir.
+- Impersonation aktifken yükseltme kapalıdır.
+- Session bazlı hız sınırı: 10 dakika içinde en fazla 5 hatalı deneme.
+- CSRF koruması + POST zorunludur; başarılı yükseltme ve geri dönüşte `session_regenerate_id(true)` çalışır.
+- Tüm yükseltme/geri dönüş olayları `error_log`'a yazılır; **şifre asla loglanmaz**.
+- Yükseltilmiş oturumda başlatılan impersonation, geri dönüşte otomatik temizlenir.
+
+> ⚠️ Super admin şifresi paylaşıldığı için bu özellik yalnızca güvenilir koordinatör/PM'lere açılmalıdır. Şüpheli durumda `superAdminReset.php` ile şifreyi değiştirin.
+
 ## 7. Sorun Giderme
 
 | Belirti | Sebep | Çözüm |
