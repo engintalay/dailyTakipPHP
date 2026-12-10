@@ -107,11 +107,15 @@ php migrate_run.php --dry-run
 
 # Gerçek migration (yedekleri otomatik alır)
 php migrate_run.php
+
+# Farklı JSON klasörü + boş DB'ye tam aktarım
+php migrate_run.php --data-dir=/tmp/dailytakip-data --project=kovusturma --truncate --yes
 ```
 
 - Yedekler `backups/<tarih>/` altına yazılır (JSON kopyası + `pg_dump`).
 - Migration **idempotent**tir: aynı veriyi tekrar çalıştırmak çoğaltmaz, mevcut kayıtları atlar.
 - Geçersiz referanslar (ör. silinmiş kullanıcıya ait nöbet ataması) atlanır ve raporlanır.
+- Ayrıntılı kılavuz: [`MIGRATION.md`](MIGRATION.md)
 
 ### 4.3 Yapılandırma (`config.php`)
 
@@ -270,15 +274,19 @@ Tüm CLI scriptleri web'den erişilemez; yalnızca komut satırından çalışı
 ### 6.1 `migrate_run.php` — Güvenli migration
 
 ```bash
-php migrate_run.php [--dry-run] [--skip-db-backup]
+php migrate_run.php [--data-dir=/yol] [--project=slug] [--dry-run] [--truncate --yes] [--skip-db-backup]
 ```
 
 | Seçenek | Açıklama |
 |---|---|
+| `--data-dir=/yol` | JSON kaynak klasörü (varsayılan `./data/`) |
+| `--project=slug` | Hedef proje slug'ı (varsayılan `kovusturma`) |
 | `--dry-run` | Sadece ön kontrol; hiçbir şey değiştirmez, yedek almaz |
+| `--truncate` | Aktarım öncesi tabloları boşaltır (`--yes` zorunlu) |
+| `--yes`, `-y` | `--truncate` onayı |
 | `--skip-db-backup` | `pg_dump` yedeğini atlar (önerilmez) |
 
-Aşamalar: (1) DB bağlantısı + tablo kontrolü, (2) JSON dosya bütünlüğü, (3) JSON yedeği, (4) `pg_dump` yedeği, (5) veri aktarımı, (6) doğrulama (JSON vs DB sayıları), (7) özet.
+Aşamalar: (1) DB bağlantısı + tablo kontrolü, (2) JSON dosya bütünlüğü, (3) JSON yedeği, (4) `pg_dump` yedeği, (5) veri aktarımı, (6) doğrulama (JSON vs DB sayıları), (7) özet. Ayrıntılar: [`MIGRATION.md`](MIGRATION.md).
 
 ### 6.2 `add_user_cli.php` — Konsoldan kullanıcı ekleme
 

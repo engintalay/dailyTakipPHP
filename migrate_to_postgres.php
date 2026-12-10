@@ -1,17 +1,25 @@
 <?php
 /**
  * Migration Script: JSON -> PostgreSQL
- * Mevcut JSON verilerini PostgreSQL'e aktarır
+ * Mevcut JSON verilerini PostgreSQL'e aktarır.
+ *
+ * Doğrudan çalıştırmak yerine migrate_run.php kullanın:
+ *   php migrate_run.php --data-dir=/path/to/data --project=kovusturma
+ *
+ * Bu dosya migrate_run.php tarafından require edilir; DATA_DIR ve
+ * MIGRATION_PROJECT_SLUG dışarıdan tanımlanabilir.
  */
 
 // Load configuration + database functions (PDO backend + JSON helpers)
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/includes/db.php';
 
-define('DATA_DIR', __DIR__ . '/data/');
-
-// Configuration
-define('MIGRATION_PROJECT_SLUG', 'kovusturma'); // Mevcut veriler bu projeye aktarılacak
+if (!defined('DATA_DIR')) {
+    define('DATA_DIR', __DIR__ . '/data/');
+}
+if (!defined('MIGRATION_PROJECT_SLUG')) {
+    define('MIGRATION_PROJECT_SLUG', 'kovusturma');
+}
 
 echo "=================================================\n";
 echo "  dailyTakip v2 - JSON to PostgreSQL Migration\n";
@@ -29,12 +37,22 @@ echo "✓ Veritabanı bağlantısı kuruldu\n";
 // Get project ID for migration
 $project = db_pdo_get_project_by_slug(MIGRATION_PROJECT_SLUG);
 if (!$project) {
-    echo "ERROR: '$MIGRATION_PROJECT_SLUG' slug'lu proje bulunamadı!\n";
+    echo "ERROR: '" . MIGRATION_PROJECT_SLUG . "' slug'lu proje bulunamadı!\n";
     echo "db_init.sh scriptini çalıştırarak varsayılan projeyi oluşturun.\n\n";
     exit(1);
 }
 $project_id = $project['id'];
+
+// KRITIK: db_pdo_* yardimcilari aktif projeyi $_SESSION['project_id'] uzerinden
+// okur. CLI'da session bos oldugu icin varsayilan 1'e duser; bu yuzden acikca set et.
+$_SESSION['project_id'] = (int)$project_id;
+
 echo "✓ Proje bulundu: {$project['name']} (ID: $project_id)\n\n";
+
+$pdo = db_pdo_connect();
+$pdo->beginTransaction();
+
+try {
 
 // ============================================
 // 1. Migrate Users
@@ -50,10 +68,10 @@ foreach ($users as $user) {
         'VIEWER' => 'VIEWER'
     ];
     $newRole = isset($roleMap[$user['role']]) ? $roleMap[$user['role']] : 'MEMBER';
-    
+
     // global_role: COORDINATOR ve üstü için SUPER_ADMIN veya NULL
     $globalRole = ($newRole === 'COORDINATOR') ? 'COORDINATOR' : null;
-    
+
     $existing = db_pdo_get_user_by_id($user['id']);
     if (!$existing) {
         db_pdo_create_user(
@@ -62,6 +80,15 @@ foreach ($users as $user) {
             $user['email'],
             $user['password_hash'],
             $globalRole
+        );
+        // is_active ve created_at degerlerini eski JSON'dan koru
+        db_pdo_query(
+            "UPDATE users SET is_active = ?, created_at = ? WHERE id = ?",
+            [
+                !empty($user['is_active']) ? 1 : 0,
+                !empty($user['created_at']) ? $user['created_at'] : date('Y-m-d H:i:s'),
+                $user['id']
+            ]
         );
         echo "  ✓ Kullanıcı eklendi: {$user['name']}\n";
         $migrated_users++;
@@ -109,19 +136,21 @@ foreach ($notes as $note) {
     $existing = db_pdo_get_daily_note_by_id($note['id']);
     if (!$existing) {
         $files = is_string($note['files']) ? $note['files'] : json_encode($note['files']);
+        $tags = isset($note['tags']) && is_array($note['tags']) ? implode(', ', $note['tags']) : (isset($note['tags']) ? $note['tags'] : '');
         db_pdo_query(
-            "INSERT INTO daily_notes 
-             (id, project_id, user_id, date, content, tags, jira_link, files) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO daily_notes
+             (id, project_id, user_id, date, content, tags, jira_link, files, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 $note['id'],
                 $project_id,
                 $note['user_id'],
                 $note['date'],
                 $note['content'],
-                $note['tags'],
-                $note['jira_link'],
-                $files
+                $tags,
+                isset($note['jira_link']) ? $note['jira_link'] : '',
+                $files,
+                !empty($note['created_at']) ? $note['created_at'] : date('Y-m-d H:i:s')
             ]
         );
         $migrated_notes++;
@@ -140,15 +169,16 @@ foreach ($statuses as $status) {
     if (!$existing) {
         db_pdo_query(
             "INSERT INTO daily_statuses
-             (id, user_id, date, type, note, project_id)
-             VALUES (?, ?, ?, ?, ?, ?)",
+             (id, user_id, date, type, note, project_id, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
             [
-                generateId(),
+                $status['id'],
                 $status['user_id'],
                 $status['date'],
                 $status['type'],
-                $status['note'],
-                $project_id
+                isset($status['note']) ? $status['note'] : '',
+                $project_id,
+                !empty($status['created_at']) ? $status['created_at'] : date('Y-m-d H:i:s')
             ]
         );
         $migrated_statuses++;
@@ -167,15 +197,17 @@ foreach ($attendances as $attendance) {
     if (!$existing) {
         db_pdo_query(
             "INSERT INTO attendances
-             (id, user_id, date, present, note, project_id)
-             VALUES (?, ?, ?, ?, ?, ?)",
+             (id, user_id, date, present, note, project_id, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
             [
-                generateId(),
+                $attendance['id'],
                 $attendance['user_id'],
                 $attendance['date'],
-                $attendance['present'],
-                $attendance['note'],
-                $project_id
+                // PDO boolean false'u "" olarak gonderir; PG 0/1 kabul eder.
+                !empty($attendance['present']) ? 1 : 0,
+                isset($attendance['note']) ? $attendance['note'] : '',
+                $project_id,
+                !empty($attendance['created_at']) ? $attendance['created_at'] : date('Y-m-d H:i:s')
             ]
         );
         $migrated_attendances++;
@@ -189,32 +221,44 @@ echo "  ✓ $migrated_attendances katılımı aktarıldı\n\n";
 echo "[6/11] Görevler aktarılıyor...\n";
 $migrated_todos = 0;
 $todos = loadJson(DATA_DIR . 'todos.json');
+$todoParentUpdates = array();
 foreach ($todos as $todo) {
     $existing = db_pdo_get_todo_by_id($todo['id']);
     if (!$existing) {
+        // parent_id FK'si henuz eklenmemis olabilir; once NULL yaz, sonra guncelle.
         $parent_id = !empty($todo['parent_id']) ? $todo['parent_id'] : null;
         // Legacy status DONE -> v2 COMPLETED
         $status = ($todo['status'] === 'DONE') ? 'COMPLETED' : $todo['status'];
         $due_date = !empty($todo['due_date']) ? $todo['due_date'] : null;
         db_pdo_query(
             "INSERT INTO todos
-             (id, project_id, parent_id, title, description, creator_id, assigned_to, status, priority, due_date)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             (id, project_id, parent_id, title, description, creator_id, assigned_to, status, priority, due_date, created_at, updated_at, completed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 $todo['id'],
                 $project_id,
-                $parent_id,
+                null,
                 $todo['title'],
-                $todo['description'],
+                isset($todo['description']) ? $todo['description'] : '',
                 $todo['creator_id'],
                 $todo['assigned_to'],
                 $status,
                 $todo['priority'],
-                $due_date
+                $due_date,
+                !empty($todo['created_at']) ? $todo['created_at'] : date('Y-m-d H:i:s'),
+                !empty($todo['updated_at']) ? $todo['updated_at'] : (!empty($todo['created_at']) ? $todo['created_at'] : date('Y-m-d H:i:s')),
+                !empty($todo['completed_at']) ? $todo['completed_at'] : null
             ]
         );
+        if ($parent_id !== null) {
+            $todoParentUpdates[$todo['id']] = $parent_id;
+        }
         $migrated_todos++;
     }
+}
+// Ikinci gecis: parent_id baglantilari
+foreach ($todoParentUpdates as $todoId => $parentId) {
+    db_pdo_query("UPDATE todos SET parent_id = ? WHERE id = ?", [$parentId, $todoId]);
 }
 echo "  ✓ $migrated_todos görev aktarıldı\n\n";
 
@@ -226,7 +270,8 @@ $oncall = loadJson(DATA_DIR . 'on_call.json');
 
 $validTeam = array();
 $skippedTeam = 0;
-foreach ($oncall['team'] as $teamUserId) {
+$teamList = isset($oncall['team']) && is_array($oncall['team']) ? $oncall['team'] : array();
+foreach ($teamList as $teamUserId) {
     $userCheck = db_pdo_get_user_by_id($teamUserId);
     if ($userCheck) {
         $validTeam[] = $teamUserId;
@@ -246,7 +291,8 @@ echo "  ✓ Nöbet ekibi güncellendi\n\n";
 echo "[8/11] Nöbet atamaları aktarılıyor...\n";
 $migrated_oncall = 0;
 $skippedOnCall = 0;
-foreach ($oncall['assignments'] as $assignment) {
+$assignments = isset($oncall['assignments']) && is_array($oncall['assignments']) ? $oncall['assignments'] : array();
+foreach ($assignments as $assignment) {
     $userCheck = db_pdo_get_user_by_id($assignment['user_id']);
     if (!$userCheck) {
         $skippedOnCall++;
@@ -272,7 +318,9 @@ $holidays = loadJson(DATA_DIR . 'holidays.json');
 foreach ($holidays as $holiday) {
     $existing = db_pdo_get_holiday($holiday['date']);
     if (!$existing) {
-        db_pdo_save_holiday($holiday['date'], $holiday['name'], false);
+        // Eski JSON'da is_half_day yok; varsayilan false.
+        $isHalfDay = !empty($holiday['is_half_day']);
+        db_pdo_save_holiday($holiday['date'], $holiday['name'], false, $isHalfDay);
         $migrated_holidays++;
     }
 }
@@ -292,11 +340,15 @@ foreach ($jira_tasks as $task) {
             'jira_link' => $task['jira_link'],
             'title' => $task['title'],
             'priority' => $task['priority'],
-            'assigned_to' => $task['assigned_to'],
-            'assigned_at' => $task['assigned_at'],
+            'assigned_to' => isset($task['assigned_to']) ? $task['assigned_to'] : '',
+            'assigned_at' => isset($task['assigned_at']) ? $task['assigned_at'] : '',
             'status' => $task['status'],
             'created_by' => $task['created_by']
         ]);
+        // created_at degerini koru
+        if (!empty($task['created_at'])) {
+            db_pdo_query("UPDATE jira_tasks SET created_at = ? WHERE id = ?", [$task['created_at'], $task['id']]);
+        }
         $migrated_jira++;
     }
 }
@@ -319,6 +371,9 @@ foreach ($periods as $period) {
             $period['start_date'],
             $period['end_date']
         );
+        if (!empty($period['created_at'])) {
+            db_pdo_query("UPDATE evaluation_periods SET created_at = ? WHERE id = ?", [$period['created_at'], $period['id']]);
+        }
     }
 }
 
@@ -330,9 +385,12 @@ foreach ($criteria as $criterion) {
         db_pdo_create_evaluation_criterion(
             $criterion['id'],
             $criterion['name'],
-            $criterion['description'],
+            isset($criterion['description']) ? $criterion['description'] : '',
             $criterion['weight']
         );
+        if (!empty($criterion['created_at'])) {
+            db_pdo_query("UPDATE evaluation_criteria SET created_at = ? WHERE id = ?", [$criterion['created_at'], $criterion['id']]);
+        }
     }
 }
 
@@ -343,24 +401,36 @@ foreach ($evaluations as $evaluation) {
     if (!$existing) {
         $scores = is_string($evaluation['scores']) ? $evaluation['scores'] : json_encode($evaluation['scores']);
         $evaluated_at = !empty($evaluation['evaluated_at']) ? $evaluation['evaluated_at'] : date('Y-m-d H:i:s');
+        $created_at = !empty($evaluation['created_at']) ? $evaluation['created_at'] : $evaluated_at;
         db_pdo_query(
             "INSERT INTO evaluations
-             (id, project_id, user_id, period_id, scores, notes, evaluated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
+             (id, project_id, user_id, period_id, scores, notes, evaluated_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 $evaluation['id'],
                 $project_id,
                 $evaluation['user_id'],
                 $evaluation['period_id'],
                 $scores,
-                $evaluation['notes'],
-                $evaluated_at
+                isset($evaluation['notes']) ? $evaluation['notes'] : '',
+                $evaluated_at,
+                $created_at
             ]
         );
         $migrated_evaluations++;
     }
 }
 echo "  ✓ $migrated_evaluations değerlendirme aktarıldı\n\n";
+
+    $pdo->commit();
+} catch (Exception $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    echo "\nERROR: Migration başarısız, tüm değişiklikler geri alındı.\n";
+    echo "  " . $e->getMessage() . "\n\n";
+    exit(1);
+}
 
 // ============================================
 // Summary
@@ -373,15 +443,11 @@ echo "  - Kullanıcılar: $migrated_users\n";
 echo "  - Proje üyeleri: " . count($users) . "\n";
 echo "  - Günlük notlar: $migrated_notes\n";
 echo "  - Günlük durumlar: $migrated_statuses\n";
-echo "  - Katılımlar: " . count($attendances) . "\n";
+echo "  - Katılımlar: $migrated_attendances\n";
 echo "  - Görevler: $migrated_todos\n";
 echo "  - Nöbet atamaları: $migrated_oncall\n";
 echo "  - Tatiller: $migrated_holidays\n";
 echo "  - Jira görevleri: $migrated_jira\n";
 echo "  - Değerlendirmeler: $migrated_evaluations\n";
 echo "\nProjeye aktarılan veriler için: " . MIGRATION_PROJECT_SLUG . "\n";
-echo "\nSonraki adımlar:\n";
-echo "1. config.php dosyasını PostgreSQL için güncelle\n";
-echo "2. includes/db.php dosyasını PDO wrapper için güncelle\n";
-echo "3. Migration doğrulaması için /pages/admin/status-report.php sayfasını ziyaret et\n";
 echo "\n=================================================\n";

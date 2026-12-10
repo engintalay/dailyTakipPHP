@@ -17,6 +17,7 @@ prisma/dev.db-journal
 # IDE
 .vscode/
 .idea/
+.serena/
 *.swp
 *.swo
 

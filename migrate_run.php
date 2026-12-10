@@ -6,17 +6,47 @@
  *   php migrate_run.php                   Kontrol + yedek + migration + dogrulama
  *   php migrate_run.php --dry-run         Sadece kontrol eder, hicbir sey degistirmez
  *   php migrate_run.php --skip-db-backup  pg_dump yedegini atlar (onerilmez)
+ *   php migrate_run.php --data-dir=/yol   JSON kaynak klasoru (varsayilan: ./data/)
+ *   php migrate_run.php --project=slug    Hedef proje slug'i (varsayilan: kovusturma)
+ *   php migrate_run.php --truncate --yes  Aktarim oncesi tablolari bosaltir
  */
 
 if (php_sapi_name() !== 'cli') {
     exit("Bu script yalnizca komut satirindan calistirilabilir.\n");
 }
 
+function cli_arg_value($argv, $name) {
+    $prefix = '--' . $name . '=';
+    foreach ($argv as $arg) {
+        if (strpos($arg, $prefix) === 0) {
+            return substr($arg, strlen($prefix));
+        }
+    }
+    return null;
+}
+
 $dryRun = in_array('--dry-run', $argv, true);
 $skipDbBackup = in_array('--skip-db-backup', $argv, true);
-$dataDir = __DIR__ . '/data/';
+$doTruncate = in_array('--truncate', $argv, true);
+$assumeYes = in_array('--yes', $argv, true) || in_array('-y', $argv, true);
+
+$dataDir = cli_arg_value($argv, 'data-dir');
+if ($dataDir === null || $dataDir === '') {
+    $dataDir = __DIR__ . '/data/';
+}
+if (substr($dataDir, -1) !== '/') {
+    $dataDir .= '/';
+}
+if (!is_dir($dataDir)) {
+    exit("HATA: JSON klasoru bulunamadi: $dataDir\n");
+}
+
+$projectSlug = cli_arg_value($argv, 'project');
+if ($projectSlug === null || $projectSlug === '') {
+    $projectSlug = 'kovusturma';
+}
+
 $backupRoot = __DIR__ . '/backups';
-$projectSlug = 'kovusturma';
 
 $requiredTables = array(
     'projects', 'users', 'project_members', 'daily_notes', 'daily_statuses',
@@ -169,7 +199,7 @@ foreach ($projectScopedTables as $table) {
     $n = $pdo->prepare("SELECT COUNT(*) FROM $table WHERE project_id = ?");
     $n->execute(array($projectId));
     $existingCount = (int)$n->fetchColumn();
-    if ($existingCount > 0) {
+    if ($existingCount > 0 && !$doTruncate) {
         pf_warn("$table icinde bu projede zaten $existingCount kayit var (ID'ler atlanir, tekrar aktarilmaz)");
     }
 }
@@ -239,15 +269,41 @@ if (!$hasLeave) {
 }
 
 // ---------------------------------------------------------------
+if ($doTruncate) {
+    if (!$assumeYes) {
+        pf_abort('--truncate icin --yes (veya -y) gerekli. Bu islem tum verileri siler.');
+    }
+    pf_say('[6.5/7] Tablolar bosaltiliyor (--truncate)');
+    $truncateTables = array(
+        'evaluations', 'evaluation_criteria', 'evaluation_periods',
+        'jira_tasks', 'holidays', 'on_call', 'on_call_team',
+        'todos', 'attendances', 'daily_statuses', 'daily_notes',
+        'project_members', 'users'
+    );
+    try {
+        $pdo->exec('TRUNCATE TABLE ' . implode(', ', $truncateTables) . ' RESTART IDENTITY CASCADE');
+        pf_ok('Tablolar bosaltildi: ' . implode(', ', $truncateTables));
+    } catch (PDOException $e) {
+        pf_abort('TRUNCATE basarisiz: ' . $e->getMessage());
+    }
+}
+
+// ---------------------------------------------------------------
 pf_say('[7/7] Migration ve dogrulama');
+if (!defined('DATA_DIR')) {
+    define('DATA_DIR', $dataDir);
+}
+if (!defined('MIGRATION_PROJECT_SLUG')) {
+    define('MIGRATION_PROJECT_SLUG', $projectSlug);
+}
 require __DIR__ . '/migrate_to_postgres.php';
 
 pf_say('');
 pf_say('--- Dogrulama ---');
 $verifyErrors = 0;
-// Migration keeps original IDs for these tables; statuses/attendances get new IDs
+// Migration keeps original IDs for these tables
 $idPreservedTables = array(
-    'users', 'daily_notes', 'todos', 'jira_tasks',
+    'users', 'daily_notes', 'daily_statuses', 'attendances', 'todos', 'jira_tasks',
     'evaluation_periods', 'evaluation_criteria', 'evaluations'
 );
 foreach ($jsonRecords as $table => $records) {
