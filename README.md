@@ -368,6 +368,32 @@ php status.php
 
 **Doğrulama yöntemi:** `php status.php` → web'den bir not ekle → tekrar `php status.php`. JSON dosyası zamanı sabit kalmalı, ilgili tablo sayısı artmalıdır.
 
+### 6.4 `superAdminReset.php` — SUPER_ADMIN hesabını garanti et / şifre sıfırla
+
+SUPER_ADMIN hesabı yoksa oluşturur, varsa şifresini varsayılan `Ankara123` yapar ve hesabı aktifleştirir.
+
+```bash
+# Varsayılan: superadmin@gelirler.gov.tr / Ankara123
+php superAdminReset.php
+
+# Sadece kontrol (hiçbir şey yazmaz)
+php superAdminReset.php --dry-run
+
+# Farklı e-posta / ad / şifre
+php superAdminReset.php --email=admin@ornek.com --name="Sistem Yöneticisi" --password=YeniSifre123
+```
+
+| Seçenek | Açıklama |
+|---|---|
+| `--email=...` | SUPER_ADMIN e-postası (varsayılan `superadmin@gelirler.gov.tr`) |
+| `--name=...` | Yeni hesap oluşturulacaksa ad (varsayılan `Super Admin`) |
+| `--password=...` | Yeni şifre (varsayılan `Ankara123`, en az 6 karakter) |
+| `--dry-run` | Değişiklik yazmaz, yalnızca raporlar |
+
+- Birden fazla SUPER_ADMIN varsa **hepsinin** şifresini sıfırlar.
+- Belirtilen e-posta başka rolde kayıtlıysa o hesap SUPER_ADMIN yapılır.
+- Tüm işlem tek transaction içindedir.
+
 ## 7. Sorun Giderme
 
 | Belirti | Sebep | Çözüm |
