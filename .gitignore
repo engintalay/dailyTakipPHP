@@ -32,3 +32,7 @@ server.pid
 # misc
 dist/
 *.tsbuildinfo
+
+# migration yedekleri / eski JSON verisi
+backups/
+oldData/
