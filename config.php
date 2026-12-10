@@ -55,8 +55,12 @@ define('UPLOAD_DIR', __DIR__ . '/uploads');
 define('MAX_UPLOAD_SIZE', 10 * 1024 * 1024); // 10MB
 define('ALLOWED_EXTENSIONS', array('pdf', 'doc', 'docx', 'xls', 'xlsx', 'png', 'jpg', 'jpeg', 'gif', 'txt', 'zip', 'rar'));
 
-// Migration mode (JSON'dan PostgreSQL'e geçiş için)
-define('MIGRATION_MODE', false); //true yapılırsa JSON'dan okur, false ise PDO kullanır
+// Sybase (EVDO) - tatil senkronizasyonu
+if (!defined('SYBASE_HOST')) define('SYBASE_HOST', '10.251.65.134');
+if (!defined('SYBASE_PORT')) define('SYBASE_PORT', '4300');
+if (!defined('SYBASE_USER')) define('SYBASE_USER', 'sa');
+if (!defined('SYBASE_PASS')) define('SYBASE_PASS', 'Oracle123t');
+if (!defined('SYBASE_DB')) define('SYBASE_DB', 'EVDO');
 
 // Create directories if not exist
 if (defined('DB_PATH') && !is_dir(dirname(DB_PATH))) {

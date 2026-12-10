@@ -66,6 +66,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $holidays = getHolidays();
 usort($holidays, function($a, $b) { return strcmp($a['date'], $b['date']); });
 
+$syncResult = null;
+if (isset($_SESSION['holiday_sync_result'])) {
+    $syncResult = $_SESSION['holiday_sync_result'];
+    unset($_SESSION['holiday_sync_result']);
+}
+
 include __DIR__ . '/../../includes/header.php';
 ?>
 
@@ -109,6 +115,62 @@ include __DIR__ . '/../../includes/header.php';
             <button type="button" onclick="resetHolidayForm()" class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm hover:bg-gray-100 dark:hover:bg-gray-700">Vazgeç</button>
         </div>
     </form>
+
+    <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 space-y-4">
+        <div>
+            <h2 class="text-lg font-semibold">Sybase'den Tatil Senkronizasyonu</h2>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                EVDO (<?php echo escapeHtml(defined('SYBASE_HOST') ? SYBASE_HOST : ''); ?>:<?php echo escapeHtml(defined('SYBASE_PORT') ? SYBASE_PORT : ''); ?>)
+                üzerindeki <code>PTATILGUNLERI</code> ve <code>PYARIM_CALISMA_GUNLERI</code> tablolarından çeker.
+            </p>
+        </div>
+        <form method="POST" action="<?php echo APP_URL; ?>api/holidays-sync.php" class="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+            <div>
+                <label class="block text-sm font-medium mb-1">Başlangıç Tarihi</label>
+                <input type="date" name="from" value="<?php echo escapeHtml(date('Y-01-01')); ?>"
+                       class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm">
+            </div>
+            <button type="submit" name="dry_run" value="1"
+                    class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm hover:bg-gray-100 dark:hover:bg-gray-700">
+                Önizle (Dry-run)
+            </button>
+            <button type="submit"
+                    onclick="return confirm('Sybase\\'den tatiller senkronize edilecek. Devam edilsin mi?');"
+                    class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700">
+                Senkronize Et
+            </button>
+        </form>
+
+        <?php if ($syncResult): ?>
+        <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-3 bg-gray-50 dark:bg-gray-900/40">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-sm font-medium">
+                    <?php echo !empty($syncResult['dry_run']) ? 'Önizleme Sonucu' : 'Senkronizasyon Sonucu'; ?>
+                    <?php if (!empty($syncResult['ok'])): ?>
+                        <span class="text-emerald-600 dark:text-emerald-400">(başarılı)</span>
+                    <?php else: ?>
+                        <span class="text-red-600 dark:text-red-400">(hata)</span>
+                    <?php endif; ?>
+                </span>
+                <?php if (!empty($syncResult['stats'])): ?>
+                <span class="text-xs text-gray-500 dark:text-gray-400">
+                    eklenen=<?php echo (int)$syncResult['stats']['insert']; ?>,
+                    güncellenen=<?php echo (int)$syncResult['stats']['update']; ?>,
+                    atlanan=<?php echo (int)$syncResult['stats']['skip']; ?>,
+                    hata=<?php echo (int)$syncResult['stats']['error']; ?>
+                </span>
+                <?php endif; ?>
+            </div>
+            <?php if (!empty($syncResult['error'])): ?>
+            <div class="text-sm text-red-600 dark:text-red-400 mb-2"><?php echo escapeHtml($syncResult['error']); ?></div>
+            <?php endif; ?>
+            <?php if (!empty($syncResult['lines']) && is_array($syncResult['lines'])): ?>
+            <pre class="text-xs whitespace-pre-wrap text-gray-700 dark:text-gray-300 max-h-64 overflow-auto"><?php echo escapeHtml(implode("\n", $syncResult['lines'])); ?></pre>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
+    </div>
     <?php endif; ?>
 
     <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden">
