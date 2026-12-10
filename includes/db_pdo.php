@@ -1015,7 +1015,7 @@ function db_pdo_get_holiday($date) {
 function db_pdo_save_holiday($date, $name, $isGlobal = false, $isHalfDay = false) {
     $isGlobal = $isGlobal ? 1 : 0;
     // PDO boolean false'u "" olarak gonderir; PostgreSQL bunu reddeder.
-    // Kod tabanindaki gibi 0/1 integer kullan.
+    // 0/1 integer + CAST ile gonder.
     $isHalfDay = $isHalfDay ? 1 : 0;
     if ($isGlobal) {
         $project_id = null;
@@ -1027,10 +1027,10 @@ function db_pdo_save_holiday($date, $name, $isGlobal = false, $isHalfDay = false
     $existing = db_pdo_get_holiday($date);
     
     if ($existing) {
-        $sql = "UPDATE holidays SET name = :name, is_global = :is_global, is_half_day = :is_half_day WHERE date = :date AND project_id = :project_id RETURNING *";
+        $sql = "UPDATE holidays SET name = :name, is_global = CAST(:is_global AS boolean), is_half_day = CAST(:is_half_day AS boolean) WHERE date = :date AND project_id = :project_id RETURNING *";
         return db_pdo_fetch($sql, array('name' => $name, 'is_global' => $isGlobal, 'is_half_day' => $isHalfDay, 'date' => $date, 'project_id' => $project_id));
     } else {
-        $sql = "INSERT INTO holidays (date, name, project_id, is_global, is_half_day) VALUES (:date, :name, :project_id, :is_global, :is_half_day) RETURNING *";
+        $sql = "INSERT INTO holidays (date, name, project_id, is_global, is_half_day) VALUES (:date, :name, :project_id, CAST(:is_global AS boolean), CAST(:is_half_day AS boolean)) RETURNING *";
         return db_pdo_insert($sql, array('date' => $date, 'name' => $name, 'project_id' => $project_id, 'is_global' => $isGlobal, 'is_half_day' => $isHalfDay));
     }
 }
@@ -1064,7 +1064,7 @@ function db_pdo_update_holiday($originalDate, $newDate, $name, $isHalfDay = fals
     }
 
     $sql = "UPDATE holidays
-            SET date = :new_date, name = :name, is_half_day = :is_half_day
+            SET date = :new_date, name = :name, is_half_day = CAST(:is_half_day AS boolean)
             WHERE date = :original_date AND project_id = :project_id
             RETURNING *";
     return db_pdo_fetch($sql, array(

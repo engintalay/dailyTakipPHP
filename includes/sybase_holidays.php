@@ -36,12 +36,34 @@ function sybase_date_normalize($value) {
     return $y . '-' . $m . '-' . $d;
 }
 
+function sybase_text_to_utf8($value) {
+    $s = trim((string)$value);
+    if ($s === '') return $s;
+    if (function_exists('mb_check_encoding') && mb_check_encoding($s, 'UTF-8')) {
+        return $s;
+    }
+    if (function_exists('iconv')) {
+        $out = @iconv('Windows-1254', 'UTF-8//IGNORE', $s);
+        if ($out !== false && $out !== '') return $out;
+    }
+    if (function_exists('mb_convert_encoding')) {
+        return mb_convert_encoding($s, 'UTF-8', 'Windows-1254');
+    }
+    // Son care: gecersiz byte'lari temizle
+    if (function_exists('iconv')) {
+        $out = @iconv('UTF-8', 'UTF-8//IGNORE', $s);
+        if ($out !== false) return $out;
+    }
+    return $s;
+}
+
 function sybase_holiday_upsert($projectId, $date, $name, $isHalfDay, $dryRun) {
     $existing = db_pdo_fetch(
         "SELECT id, name, is_half_day FROM holidays WHERE date = ? AND project_id = ?",
         array($date, $projectId)
     );
     $isHalfDayInt = $isHalfDay ? 1 : 0;
+    $isGlobal = 0; // boolean kolonlar icin 0/1 gonderiyoruz
 
     if ($existing) {
         $existingHalf = in_array($existing['is_half_day'], array(true, 1, '1', 't', 'true'), true);
@@ -50,7 +72,7 @@ function sybase_holiday_upsert($projectId, $date, $name, $isHalfDay, $dryRun) {
         }
         if (!$dryRun) {
             db_pdo_query(
-                "UPDATE holidays SET name = ?, is_half_day = ? WHERE id = ?",
+                "UPDATE holidays SET name = ?, is_half_day = CAST(? AS boolean) WHERE id = ?",
                 array($name, $isHalfDayInt, $existing['id'])
             );
         }
@@ -60,8 +82,8 @@ function sybase_holiday_upsert($projectId, $date, $name, $isHalfDay, $dryRun) {
     if (!$dryRun) {
         db_pdo_query(
             "INSERT INTO holidays (project_id, date, name, is_global, is_half_day)
-             VALUES (?, ?, ?, 0, ?)",
-            array($projectId, $date, $name, $isHalfDayInt)
+             VALUES (?, ?, ?, CAST(? AS boolean), CAST(? AS boolean))",
+            array($projectId, $date, $name, $isGlobal, $isHalfDayInt)
         );
     }
     return 'insert';
@@ -138,7 +160,7 @@ function sync_holidays_from_sybase($fromDate = null, $projectId = null, $dryRun 
     foreach ($fullRows as $row) {
         $start = sybase_date_normalize($row['ILKTATILGUNU']);
         $end = sybase_date_normalize($row['SONTATILGUNU']);
-        $name = trim((string)$row['ACIKLAMAKODU']);
+        $name = sybase_text_to_utf8($row['ACIKLAMAKODU']);
         if (!$start || !$end || $name === '') continue;
         if ($end < $start) { $tmp = $start; $start = $end; $end = $tmp; }
         $cursor = new DateTime($start);
@@ -154,7 +176,7 @@ function sync_holidays_from_sybase($fromDate = null, $projectId = null, $dryRun 
     $halfDays = array();
     foreach ($halfRows as $row) {
         $date = sybase_date_normalize($row['TARIH']);
-        $name = trim((string)$row['ACIKLAMAKODU']);
+        $name = sybase_text_to_utf8($row['ACIKLAMAKODU']);
         if (!$date || $name === '') continue;
         $halfDays[$date] = $name;
     }
