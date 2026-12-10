@@ -66,6 +66,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $holidays = getHolidays();
 usort($holidays, function($a, $b) { return strcmp($a['date'], $b['date']); });
 
+$holidaysByYear = array();
+foreach ($holidays as $h) {
+    $y = substr(isset($h['date']) ? $h['date'] : '', 0, 4);
+    if ($y === '' || !ctype_digit($y)) { $y = 'Diger'; }
+    if (!isset($holidaysByYear[$y])) $holidaysByYear[$y] = array();
+    $holidaysByYear[$y][] = $h;
+}
+$years = array_keys($holidaysByYear);
+rsort($years, SORT_STRING);
+$selectedYear = isset($_GET['year']) ? trim($_GET['year']) : '';
+if ($selectedYear === '' || !isset($holidaysByYear[$selectedYear])) {
+    $currentYear = date('Y');
+    if (isset($holidaysByYear[$currentYear])) {
+        $selectedYear = $currentYear;
+    } elseif (!empty($years)) {
+        $selectedYear = $years[0];
+    } else {
+        $selectedYear = $currentYear;
+    }
+}
+$visibleHolidays = isset($holidaysByYear[$selectedYear]) ? $holidaysByYear[$selectedYear] : array();
+
 $syncResult = null;
 if (isset($_SESSION['holiday_sync_result'])) {
     $syncResult = $_SESSION['holiday_sync_result'];
@@ -174,6 +196,23 @@ include __DIR__ . '/../../includes/header.php';
     <?php endif; ?>
 
     <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden">
+        <div class="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="font-semibold">Tatiller (Yıl: <?php echo escapeHtml($selectedYear); ?>)</h2>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Toplam <?php echo count($holidays); ?> kayıt, bu yıl <?php echo count($visibleHolidays); ?> kayıt.</p>
+            </div>
+            <?php if (!empty($years)): ?>
+            <div class="flex flex-wrap gap-2">
+                <?php foreach ($years as $y): $isActive = ($y === $selectedYear); ?>
+                <a href="<?php echo APP_URL; ?>pages/admin/holidays.php?year=<?php echo urlencode($y); ?>"
+                   class="px-3 py-1.5 text-xs rounded-lg border <?php echo $isActive ? 'bg-blue-600 text-white border-blue-600' : 'bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-600'; ?>">
+                    <?php echo escapeHtml($y); ?>
+                    <span class="opacity-75">(<?php echo count($holidaysByYear[$y]); ?>)</span>
+                </a>
+                <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
+        </div>
         <table class="w-full text-sm">
             <thead class="bg-gray-50 dark:bg-gray-700/50">
                 <tr>
@@ -184,12 +223,12 @@ include __DIR__ . '/../../includes/header.php';
                 </tr>
             </thead>
             <tbody>
-                <?php if (empty($holidays)): ?>
+                <?php if (empty($visibleHolidays)): ?>
                 <tr class="border-t border-gray-200 dark:border-gray-700">
-                    <td colspan="4" class="p-6 text-center text-sm text-gray-500 dark:text-gray-400">Henüz tatil eklenmemiş.</td>
+                    <td colspan="4" class="p-6 text-center text-sm text-gray-500 dark:text-gray-400">Bu yıl için tatil kaydı yok.</td>
                 </tr>
                 <?php else: ?>
-                <?php foreach ($holidays as $h): ?>
+                <?php foreach ($visibleHolidays as $h): ?>
                 <tr class="border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50">
                     <td class="p-3"><?php echo escapeHtml(formatDateShort($h['date'])); ?></td>
                     <td class="p-3 font-medium"><?php echo escapeHtml($h['name']); ?></td>
