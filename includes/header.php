@@ -26,6 +26,22 @@ $isElevatedSuperAdmin = function_exists('isElevatedSuperAdmin') && isElevatedSup
 $elevatedFromName = isset($_SESSION['elevated_from_name']) ? $_SESSION['elevated_from_name'] : '';
 $elevatedFromRole = isset($_SESSION['elevated_from_role']) ? $_SESSION['elevated_from_role'] : '';
 
+// Kullanıcının son 7 günde (bugün hariç) eksik daily günleri.
+// Hafta sonu, tam gün tatil, İZİN/HASTA günleri hariç; yarım gün tatiller dahil.
+$missingDailyDates = array();
+if ($effectiveUser && !empty($effectiveUser['id']) && function_exists('getMissingDailyDates')) {
+    try {
+        $missingDailyDates = getMissingDailyDates(
+            $effectiveUser['id'],
+            date('Y-m-d', strtotime('-6 days')),
+            date('Y-m-d', strtotime('-1 day'))
+        );
+    } catch (Exception $e) {
+        // DB hatası sayfayı bozmasın; uyarı gizlenir.
+        $missingDailyDates = array();
+    }
+}
+
 // Active project selector (PostgreSQL backend, multi-project)
 $accessibleProjects = function_exists('getAccessibleProjects') ? getAccessibleProjects() : array();
 $activeProjectId = isset($_SESSION['project_id']) ? (int)$_SESSION['project_id'] : 0;
@@ -425,6 +441,36 @@ if ($isSuperAdmin) {
                     </span>
                 </div>
                 <a href="<?php echo APP_URL; ?>api/impersonate.php?stop=1" class="text-sm text-amber-700 dark:text-amber-400 hover:underline">Kendi hesabına dön</a>
+            </div>
+            <?php endif; ?>
+
+            <!-- Eksik daily uyarısı (son 7 gün) -->
+            <?php if (!empty($missingDailyDates)): ?>
+            <div class="bg-red-50 dark:bg-red-950/40 border-b border-red-300 dark:border-red-800 px-6 py-3 print:hidden" role="alert">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <span class="text-xl leading-none">⚠️</span>
+                        <div>
+                            <p class="text-sm font-semibold text-red-800 dark:text-red-200">
+                                Son 7 günde <?php echo count($missingDailyDates); ?> gün için daily notu eksik
+                            </p>
+                            <p class="text-xs text-red-700 dark:text-red-300 mt-1">
+                                Eksik günler:
+                                <?php
+                                $labels = array();
+                                foreach ($missingDailyDates as $missingDate) {
+                                    $labels[] = formatDateShort($missingDate);
+                                }
+                                echo escapeHtml(implode(', ', $labels));
+                                ?>
+                            </p>
+                        </div>
+                    </div>
+                    <a href="<?php echo APP_URL; ?>pages/daily.php?startDate=<?php echo escapeHtml($missingDailyDates[0]); ?>"
+                       class="shrink-0 px-3 py-1.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700">
+                        Daily girişi yap →
+                    </a>
+                </div>
             </div>
             <?php endif; ?>
 

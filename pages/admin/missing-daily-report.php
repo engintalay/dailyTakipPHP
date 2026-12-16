@@ -28,30 +28,17 @@ if ($endDate > $today) {
     $endDate = $today;
 }
 
-$errors = array();
 $rowsByDate = array();
 $userMissing = array();
-$requiredDayCount = 0;
 
 $users = getAllUsers(true); // aktif proje uyeleri (rol kapsamli)
-$userMap = array();
 foreach ($users as $u) {
-    $userMap[$u['id']] = $u;
     $userMissing[$u['id']] = array('user' => $u, 'dates' => array());
 }
 
-// Tatiller: sadece tam gun tatiller eksik gun hesabindan cikarilir.
-// YARIM GUN tatiller eksikten sayilir (daily beklenir).
-$holidays = getHolidays();
-$fullHolidaySet = array();
-foreach ($holidays as $h) {
-    $d = is_array($h) && isset($h['date']) ? substr($h['date'], 0, 10) : '';
-    if ($d === '') continue;
-    $isHalf = isset($h['is_half_day']) && in_array($h['is_half_day'], array(true, 1, '1', 't', 'true'), true);
-    if (!$isHalf) {
-        $fullHolidaySet[$d] = isset($h['name']) ? $h['name'] : '';
-    }
-}
+// Gerekli gunler: hafta ici + tam gun tatil degil (yarim gun tatiller dahil).
+$requiredDates = getRequiredDailyDates($startDate, $endDate);
+$requiredDayCount = count($requiredDates);
 
 // Notlar ve durumlar
 $notes = getDailyNotes(array('start_date' => $startDate, 'end_date' => $endDate));
@@ -76,35 +63,23 @@ foreach ($statuses as $s) {
     }
 }
 
-// Tarihleri tara
-$cursor = new DateTime($startDate);
-$endDt = new DateTime($endDate);
-while ($cursor <= $endDt) {
-    $dateStr = $cursor->format('Y-m-d');
-    $dow = (int)$cursor->format('N'); // 1=Mon .. 7=Sun
-    $isWeekend = ($dow >= 6);
-    $isFullHoliday = isset($fullHolidaySet[$dateStr]);
-
-    if (!$isWeekend && !$isFullHoliday) {
-        $requiredDayCount++;
-        $missing = array();
-        foreach ($users as $u) {
-            $uid = $u['id'];
-            $hasNote = isset($notesByUserDate[$uid][$dateStr]);
-            $isExempt = isset($exemptByUserDate[$uid][$dateStr]);
-            if (!$hasNote && !$isExempt) {
-                $missing[] = $u;
-                $userMissing[$uid]['dates'][] = $dateStr;
-            }
+// Gerekli gunleri tara
+foreach ($requiredDates as $dateStr) {
+    $missing = array();
+    foreach ($users as $u) {
+        $uid = $u['id'];
+        $hasNote = isset($notesByUserDate[$uid][$dateStr]);
+        $isExempt = isset($exemptByUserDate[$uid][$dateStr]);
+        if (!$hasNote && !$isExempt) {
+            $missing[] = $u;
+            $userMissing[$uid]['dates'][] = $dateStr;
         }
-        $rowsByDate[] = array(
-            'date' => $dateStr,
-            'missing' => $missing,
-            'missing_count' => count($missing),
-        );
     }
-
-    $cursor->modify('+1 day');
+    $rowsByDate[] = array(
+        'date' => $dateStr,
+        'missing' => $missing,
+        'missing_count' => count($missing),
+    );
 }
 
 // Kullanici ozetini sadece eksigi olanlarla sinirla

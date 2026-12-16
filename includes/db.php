@@ -670,6 +670,79 @@ function updateHoliday($originalDate, $newDate, $name, $isHalfDay = false) {
     return db_pdo_update_holiday($originalDate, $newDate, $name, $isHalfDay);
 }
 
+/* ---------------------- missing daily calculation ------------------ */
+
+function _isFullDayHoliday($holiday) {
+    if (!is_array($holiday) || empty($holiday['date'])) return false;
+    $half = isset($holiday['is_half_day']) ? $holiday['is_half_day'] : false;
+    return !(($half === true) || ($half === 1) || ($half === '1') || ($half === 't') || ($half === 'true'));
+}
+
+/**
+ * Days where a daily note is expected: weekdays, excluding full-day holidays.
+ * Half-day holidays are kept (a daily note is still required).
+ *
+ * @return array Y-m-d strings
+ */
+function getRequiredDailyDates($startDate, $endDate) {
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)
+        || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)
+        || $startDate > $endDate) {
+        return array();
+    }
+
+    $fullHolidays = array();
+    foreach (getHolidays() as $holiday) {
+        if (_isFullDayHoliday($holiday)) {
+            $fullHolidays[substr($holiday['date'], 0, 10)] = true;
+        }
+    }
+
+    $dates = array();
+    $cursor = new DateTime($startDate);
+    $end = new DateTime($endDate);
+    while ($cursor <= $end) {
+        $date = $cursor->format('Y-m-d');
+        $dow = (int)$cursor->format('N'); // 1=Mon .. 7=Sun
+        if ($dow < 6 && !isset($fullHolidays[$date])) {
+            $dates[] = $date;
+        }
+        $cursor->modify('+1 day');
+    }
+    return $dates;
+}
+
+/**
+ * Required days without a note, excluding LEAVE/SICK days.
+ *
+ * @return array Y-m-d strings
+ */
+function getMissingDailyDates($userId, $startDate, $endDate) {
+    $required = getRequiredDailyDates($startDate, $endDate);
+    if (!$userId || empty($required)) return array();
+
+    $filters = array('user_id' => $userId, 'start_date' => $startDate, 'end_date' => $endDate);
+    $noteDates = array();
+    foreach (getDailyNotes($filters) as $note) {
+        $noteDates[substr($note['date'], 0, 10)] = true;
+    }
+
+    $exemptDates = array();
+    foreach (getDailyStatuses($filters) as $status) {
+        if (isset($status['type']) && ($status['type'] === STATUS_LEAVE || $status['type'] === STATUS_SICK)) {
+            $exemptDates[substr($status['date'], 0, 10)] = true;
+        }
+    }
+
+    $missing = array();
+    foreach ($required as $date) {
+        if (!isset($noteDates[$date]) && !isset($exemptDates[$date])) {
+            $missing[] = $date;
+        }
+    }
+    return $missing;
+}
+
 /* ----------------------------- jira tasks -------------------------- */
 
 function _pdo_normalize_jira_task($task) {
