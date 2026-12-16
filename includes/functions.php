@@ -75,6 +75,14 @@ function formatDateOnlyInput($date) {
     return $d->format('Y-m-d');
 }
 
+function getWeekdayShort($date) {
+    $days = array(1 => 'Pzt', 2 => 'Sal', 3 => 'Çar', 4 => 'Per', 5 => 'Cum', 6 => 'Cts', 7 => 'Paz');
+    if (empty($date)) return '';
+    $d = is_string($date) ? new DateTime($date) : $date;
+    $n = (int)$d->format('N');
+    return isset($days[$n]) ? $days[$n] : '';
+}
+
 function getWeekRange($date = null) {
     if (!$date) $date = new DateTime();
     elseif (is_string($date)) $date = new DateTime($date);
