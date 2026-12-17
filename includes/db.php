@@ -540,7 +540,7 @@ function createTodo($creatorId, $title, $description = '', $assignedTo = '', $du
 
 function updateTodo($id, $data) {
     if (isset($data['status'])) {
-        if (!in_array($data['status'], array('TODO', 'IN_PROGRESS', 'DONE'), true)) {
+        if (!in_array($data['status'], array('TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'), true)) {
             unset($data['status']);
         } elseif ($data['status'] === 'DONE') {
             $data['status'] = 'COMPLETED';

@@ -63,12 +63,13 @@ foreach ($todos as $todo) {
     }
 }
 
-$statusLabels = array('TODO' => 'Bekliyor', 'IN_PROGRESS' => 'Devam Ediyor', 'DONE' => 'Tamamlandı');
+$statusLabels = array('TODO' => 'Bekliyor', 'IN_PROGRESS' => 'Devam Ediyor', 'DONE' => 'Tamamlandı', 'CANCELLED' => 'İptal Edildi');
 $priorityLabels = array('LOW' => 'Düşük', 'NORMAL' => 'Normal', 'HIGH' => 'Yüksek');
 $statusClasses = array(
     'TODO' => 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
     'IN_PROGRESS' => 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200',
-    'DONE' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200'
+    'DONE' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200',
+    'CANCELLED' => 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
 );
 $priorityClasses = array(
     'LOW' => 'text-slate-500',
@@ -131,7 +132,7 @@ include __DIR__ . '/../includes/header.php';
                 <label class="block text-sm font-medium mb-1">Üst görev</label>
                 <select name="parent_id" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700">
                     <option value="">Ana görev</option>
-                    <?php foreach ($roots as $root): if ($root['status'] === 'DONE') continue; ?>
+                    <?php foreach ($roots as $root): if (in_array($root['status'], array('DONE', 'CANCELLED'), true)) continue; ?>
                     <option value="<?php echo $root['id']; ?>">Alt görev: <?php echo escapeHtml($root['title']); ?></option>
                     <?php endforeach; ?>
                 </select>
@@ -158,12 +159,13 @@ include __DIR__ . '/../includes/header.php';
     <div class="space-y-3">
         <?php foreach ($roots as $todo):
             $canEdit = $isAdmin || $todo['creator_id'] === $currentUser['id'] || $todo['assigned_to'] === $currentUser['id'];
+            $todoClosed = in_array($todo['status'], array('DONE', 'CANCELLED'), true);
         ?>
-        <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4 <?php echo $todo['status'] === 'DONE' ? 'opacity-70' : ''; ?>" id="todo_<?php echo $todo['id']; ?>">
+        <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4 <?php echo $todoClosed ? 'opacity-70' : ''; ?>" id="todo_<?php echo $todo['id']; ?>">
             <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-2">
-                        <h2 class="font-semibold <?php echo $todo['status'] === 'DONE' ? 'line-through' : ''; ?>"><?php echo escapeHtml($todo['title']); ?></h2>
+                        <h2 class="font-semibold <?php echo $todoClosed ? 'line-through' : ''; ?>"><?php echo escapeHtml($todo['title']); ?></h2>
                         <span class="text-xs px-2 py-0.5 rounded-full <?php echo $statusClasses[$todo['status']]; ?>"><?php echo $statusLabels[$todo['status']]; ?></span>
                         <span class="text-xs font-medium <?php echo $priorityClasses[$todo['priority']]; ?>">● <?php echo $priorityLabels[$todo['priority']]; ?></span>
                     </div>
@@ -172,12 +174,15 @@ include __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="flex flex-wrap justify-end gap-1 shrink-0">
                     <?php if ($canEdit): ?>
-                    <?php if ($todo['status'] !== 'DONE' && $todo['assigned_to'] !== $currentUser['id']): ?>
+                    <?php if (!$todoClosed && $todo['assigned_to'] !== $currentUser['id']): ?>
                     <form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="claim"><input type="hidden" name="todo_id" value="<?php echo $todo['id']; ?>"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="px-2 py-1 text-xs bg-amber-100 text-amber-700 rounded hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-300">Üzerime Al</button></form>
                     <?php endif; ?>
-                    <?php if ($todo['status'] !== 'DONE'): ?>
+                    <?php if (!$todoClosed): ?>
                     <?php if ($todo['status'] === 'TODO'): ?><form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="update"><input type="hidden" name="todo_id" value="<?php echo $todo['id']; ?>"><input type="hidden" name="status" value="IN_PROGRESS"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-300">Başlat</button></form><?php endif; ?>
                     <form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="update"><input type="hidden" name="todo_id" value="<?php echo $todo['id']; ?>"><input type="hidden" name="status" value="DONE"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="px-2 py-1 text-xs bg-emerald-100 text-emerald-700 rounded hover:bg-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300">Tamamla</button></form>
+                    <form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="cancel"><input type="hidden" name="todo_id" value="<?php echo $todo['id']; ?>"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="px-2 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-200">İptal Et</button></form>
+                    <?php elseif ($todo['status'] === 'CANCELLED'): ?>
+                    <form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="reopen"><input type="hidden" name="todo_id" value="<?php echo $todo['id']; ?>"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-300">Yeniden Aç</button></form>
                     <?php endif; ?>
                     <button onclick="editTodo('<?php echo $todo['id']; ?>')" class="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400">Düzenle</button>
                     <?php endif; ?>
@@ -188,17 +193,19 @@ include __DIR__ . '/../includes/header.php';
             <div class="mt-4 ml-4 pl-4 border-l-2 border-blue-200 dark:border-blue-800 space-y-2">
                 <?php foreach ($children[$todo['id']] as $child):
                     $canEditChild = $isAdmin || $child['creator_id'] === $currentUser['id'] || $child['assigned_to'] === $currentUser['id'];
+                    $childClosed = in_array($child['status'], array('DONE', 'CANCELLED'), true);
                 ?>
-                <div class="rounded-lg bg-gray-50 dark:bg-gray-700/50 p-3 <?php echo $child['status'] === 'DONE' ? 'opacity-70' : ''; ?>">
+                <div class="rounded-lg bg-gray-50 dark:bg-gray-700/50 p-3 <?php echo $childClosed ? 'opacity-70' : ''; ?>">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="text-sm <?php echo $child['status'] === 'DONE' ? 'line-through' : ''; ?>"><?php echo escapeHtml($child['title']); ?></span>
+                            <span class="text-sm <?php echo $childClosed ? 'line-through' : ''; ?>"><?php echo escapeHtml($child['title']); ?></span>
                             <span class="text-xs px-2 py-0.5 rounded-full <?php echo $statusClasses[$child['status']]; ?>"><?php echo $statusLabels[$child['status']]; ?></span>
                         </div>
                         <div class="flex gap-1 shrink-0">
                             <?php if ($canEditChild): ?>
-                            <?php if ($child['status'] !== 'DONE' && $child['assigned_to'] !== $currentUser['id']): ?><form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="claim"><input type="hidden" name="todo_id" value="<?php echo $child['id']; ?>"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="text-xs text-amber-700 dark:text-amber-300">Üzerime Al</button></form><?php endif; ?>
-                            <?php if ($child['status'] !== 'DONE'): ?><?php if ($child['status'] === 'TODO'): ?><form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="update"><input type="hidden" name="todo_id" value="<?php echo $child['id']; ?>"><input type="hidden" name="status" value="IN_PROGRESS"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="text-xs text-blue-700 dark:text-blue-300">Başlat</button></form><?php endif; ?><form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="update"><input type="hidden" name="todo_id" value="<?php echo $child['id']; ?>"><input type="hidden" name="status" value="DONE"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="text-xs text-emerald-700 dark:text-emerald-300">Tamamla</button></form><?php endif; ?>
+                            <?php if (!$childClosed && $child['assigned_to'] !== $currentUser['id']): ?><form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="claim"><input type="hidden" name="todo_id" value="<?php echo $child['id']; ?>"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="text-xs text-amber-700 dark:text-amber-300">Üzerime Al</button></form><?php endif; ?>
+                            <?php if (!$childClosed): ?><?php if ($child['status'] === 'TODO'): ?><form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="update"><input type="hidden" name="todo_id" value="<?php echo $child['id']; ?>"><input type="hidden" name="status" value="IN_PROGRESS"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="text-xs text-blue-700 dark:text-blue-300">Başlat</button></form><?php endif; ?><form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="update"><input type="hidden" name="todo_id" value="<?php echo $child['id']; ?>"><input type="hidden" name="status" value="DONE"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="text-xs text-emerald-700 dark:text-emerald-300">Tamamla</button></form><form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="cancel"><input type="hidden" name="todo_id" value="<?php echo $child['id']; ?>"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="text-xs text-slate-600 dark:text-slate-300">İptal Et</button></form><?php endif; ?>
+                            <?php if ($child['status'] === 'CANCELLED'): ?><form class="todo-action-form" method="POST" action="<?php echo APP_URL; ?>api/todos.php"><input type="hidden" name="action" value="reopen"><input type="hidden" name="todo_id" value="<?php echo $child['id']; ?>"><input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>"><button class="text-xs text-blue-700 dark:text-blue-300">Yeniden Aç</button></form><?php endif; ?>
                             <button onclick="editTodo('<?php echo $child['id']; ?>')" class="text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">Düzenle</button>
                             <?php endif; ?>
                         </div>
@@ -246,6 +253,7 @@ include __DIR__ . '/../includes/header.php';
                         <option value="TODO">Bekliyor</option>
                         <option value="IN_PROGRESS">Devam Ediyor</option>
                         <option value="DONE">Tamamlandı</option>
+                        <option value="CANCELLED">İptal Edildi</option>
                     </select>
                 </div>
                 <div>
@@ -281,6 +289,19 @@ document.getElementById('toggleTodoForm').addEventListener('click', function() {
 document.querySelectorAll('.todo-action-form, #todoForm').forEach(function(form) {
     form.addEventListener('submit', function(e) {
         e.preventDefault();
+        var actionInput = form.querySelector('input[name="action"]');
+        if (actionInput && actionInput.value === 'cancel') {
+            var reason = window.prompt('İptal nedeni (opsiyonel):', '');
+            if (reason === null) return;
+            var reasonInput = form.querySelector('input[name="reason"]');
+            if (!reasonInput) {
+                reasonInput = document.createElement('input');
+                reasonInput.type = 'hidden';
+                reasonInput.name = 'reason';
+                form.appendChild(reasonInput);
+            }
+            reasonInput.value = reason;
+        }
         fetch(form.getAttribute('action'), { method: 'POST', body: new FormData(form) })
             .then(function(response) { return response.json(); })
             .then(function(data) {

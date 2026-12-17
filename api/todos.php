@@ -67,7 +67,9 @@ $canEdit = $isAdmin || $todo['creator_id'] === $userId || $todo['assigned_to'] =
 if (!$canEdit) jsonResponse(array('error' => 'Bu görev için yetkiniz yok'), 403);
 
 if ($action === 'claim') {
-    if ($todo['status'] === 'DONE') jsonResponse(array('error' => 'Tamamlanmış görev devralınamaz'), 400);
+    if (in_array($todo['status'], array('DONE', 'CANCELLED'), true)) {
+        jsonResponse(array('error' => 'Kapatılmış görev devralınamaz'), 400);
+    }
     jsonResponse(updateTodo($todoId, array('assigned_to' => $userId)));
 }
 
@@ -76,10 +78,38 @@ if ($action === 'update') {
     foreach (array('title', 'description', 'assigned_to', 'due_date', 'priority', 'parent_id', 'status') as $field) {
         if (isset($input[$field])) $data[$field] = $input[$field];
     }
+    if (isset($data['status']) && !in_array($data['status'], array('TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'), true)) {
+        jsonResponse(array('error' => 'Geçersiz durum'), 400);
+    }
     if (isset($data['assigned_to']) && $data['assigned_to'] && !getUserById($data['assigned_to'])) {
         unset($data['assigned_to']);
     }
     jsonResponse(updateTodo($todoId, $data));
+}
+
+if ($action === 'cancel') {
+    if (in_array($todo['status'], array('DONE', 'CANCELLED'), true)) {
+        jsonResponse(array('error' => 'Bu görev zaten kapatılmış'), 400);
+    }
+    $reason = trim(isset($input['reason']) ? (string)$input['reason'] : '');
+    if (function_exists('mb_substr')) $reason = mb_substr($reason, 0, 500, 'UTF-8');
+    else $reason = substr($reason, 0, 500);
+
+    $note = date('Y-m-d H:i:s') . ' — ' . $currentUser['name'] . ': Görev yapılmadan kapatıldı';
+    if ($reason !== '') $note .= ' — Neden: ' . $reason;
+
+    $description = isset($todo['description']) ? trim($todo['description']) : '';
+    if ($description !== '') $description .= "\n\n";
+    $description .= $note;
+
+    jsonResponse(updateTodo($todoId, array('status' => 'CANCELLED', 'description' => $description)));
+}
+
+if ($action === 'reopen') {
+    if ($todo['status'] !== 'CANCELLED') {
+        jsonResponse(array('error' => 'Sadece iptal edilmiş görev yeniden açılabilir'), 400);
+    }
+    jsonResponse(updateTodo($todoId, array('status' => 'TODO')));
 }
 
 if ($action === 'delete') {

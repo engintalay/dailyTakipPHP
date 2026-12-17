@@ -787,11 +787,11 @@ function db_pdo_get_todos($filters = array()) {
         $params['status'] = $filters['status'];
     }
     if (empty($filters['include_done'])) {
-        $sql .= " AND t.status != 'COMPLETED'";
+        $sql .= " AND t.status NOT IN ('COMPLETED', 'CANCELLED')";
     }
     
     $sql .= " ORDER BY 
-        CASE t.status WHEN 'COMPLETED' THEN 1 ELSE 0 END,
+        CASE WHEN t.status IN ('COMPLETED', 'CANCELLED') THEN 1 ELSE 0 END,
         t.created_at DESC
     ";
     
