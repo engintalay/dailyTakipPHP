@@ -186,6 +186,11 @@ if ($isSuperAdmin) {
                 </a>
                 <?php endif; // !isSuperAdmin ?>
 
+                <a href="<?php echo APP_URL; ?>pages/support.php"
+                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'support') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                    <span class="text-base">🛟</span> Destek &amp; Talep
+                </a>
+
                 <?php if ($isSuperAdmin): ?>
                 <div class="pt-3 pb-1">
                     <p class="px-3 text-xs font-semibold uppercase text-gray-400 dark:text-gray-500">Yönetim</p>
@@ -358,6 +363,7 @@ if ($isSuperAdmin) {
                     <a href="<?php echo APP_URL; ?>pages/attendance.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'attendance.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>✅</span> Katılım</a>
                     <a href="<?php echo APP_URL; ?>pages/search.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'search.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🔍</span> Arama</a>
                     <?php endif; // !isSuperAdmin ?>
+                    <a href="<?php echo APP_URL; ?>pages/support.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'support') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🛟</span> Destek &amp; Talep</a>
                     <?php if ($isSuperAdmin): ?>
                     <div class="pt-3 pb-1"><p class="px-3 text-xs font-semibold uppercase text-gray-400">Yönetim</p></div>
                     <?php if (function_exists('db_pdo_get_all_projects')): ?>

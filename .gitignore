@@ -36,3 +36,7 @@ dist/
 # migration yedekleri / eski JSON verisi
 backups/
 oldData/
+
+# Destek & Talep ekran goruntusu dosyalari (runtime)
+uploads/support/*
+!uploads/support/.htaccess

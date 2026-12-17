@@ -877,3 +877,57 @@ function getUsersWithMissingStatus() {
 function getPerformanceReport($periodId) {
     return db_pdo_get_performance_report($periodId);
 }
+
+/* ------------------------- Destek & Talep ------------------------- */
+
+function getSupportRequests($filters = array()) {
+    return db_pdo_get_support_requests($filters);
+}
+
+function getSupportRequestById($id) {
+    return db_pdo_get_support_request_by_id($id);
+}
+
+function getSupportRequestCounts() {
+    return db_pdo_get_support_request_counts();
+}
+
+function getSupportRequestModules() {
+    return db_pdo_get_support_request_modules();
+}
+
+function createSupportRequest($id, $data) {
+    return db_pdo_create_support_request($id, $data);
+}
+
+function updateSupportRequest($id, $data) {
+    return db_pdo_update_support_request($id, $data);
+}
+
+function deleteSupportRequest($id) {
+    return db_pdo_delete_support_request($id);
+}
+
+function addSupportRequestComment($requestId, $userId, $comment, $commentType = 'COMMENT') {
+    return db_pdo_add_support_request_comment(generateId(), $requestId, $userId, $comment, $commentType);
+}
+
+function getSupportRequestComments($requestId) {
+    return db_pdo_get_support_request_comments($requestId);
+}
+
+function getSupportRequestAttachments($requestId) {
+    return db_pdo_get_support_request_attachments($requestId);
+}
+
+function getSupportAttachmentById($id) {
+    return db_pdo_get_support_attachment_by_id($id);
+}
+
+function createSupportAttachment($id, $requestId, $fileName, $filePath, $mimeType, $fileSize, $uploadedBy) {
+    return db_pdo_create_support_attachment($id, $requestId, $fileName, $filePath, $mimeType, $fileSize, $uploadedBy);
+}
+
+function deleteSupportAttachment($id) {
+    return db_pdo_delete_support_attachment($id);
+}

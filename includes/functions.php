@@ -278,3 +278,212 @@ function renderFlash() {
 
     return '<div class="mb-4 p-4 rounded-lg border ' . $alertClass . '" role="alert">' . escapeHtml($flash['message']) . '</div>';
 }
+
+/* ------------------------- Destek & Talep helpers ------------------------- */
+
+function getSupportTypeLabels() {
+    return array(
+        'BUG' => 'Hata',
+        'FEATURE' => 'Geliştirme',
+        'IMPROVEMENT' => 'İyileştirme',
+        'SUPPORT' => 'Destek'
+    );
+}
+
+function getSupportStatusLabels() {
+    return array(
+        'NEW' => 'Yeni',
+        'TRIAGED' => 'İnceleniyor',
+        'PLANNED' => 'Planlandı',
+        'IN_PROGRESS' => 'Geliştiriliyor',
+        'IN_TEST' => 'Testte',
+        'DONE' => 'Tamamlandı',
+        'REJECTED' => 'Reddedildi'
+    );
+}
+
+function getSupportPriorityLabels() {
+    return array(
+        'LOW' => 'Düşük',
+        'NORMAL' => 'Normal',
+        'HIGH' => 'Yüksek',
+        'CRITICAL' => 'Kritik'
+    );
+}
+
+function getSupportEnvironmentLabels() {
+    return array(
+        'TEST' => 'Test',
+        'PROD' => 'Prod',
+        'LOCAL' => 'Yerel'
+    );
+}
+
+function getSupportTypeLabel($type) {
+    $labels = getSupportTypeLabels();
+    return isset($labels[$type]) ? $labels[$type] : $type;
+}
+
+function getSupportStatusLabel($status) {
+    $labels = getSupportStatusLabels();
+    return isset($labels[$status]) ? $labels[$status] : $status;
+}
+
+function getSupportPriorityLabel($priority) {
+    $labels = getSupportPriorityLabels();
+    return isset($labels[$priority]) ? $labels[$priority] : $priority;
+}
+
+function getSupportEnvironmentLabel($environment) {
+    $labels = getSupportEnvironmentLabels();
+    return isset($labels[$environment]) ? $labels[$environment] : $environment;
+}
+
+function getSupportTypeBadgeClass($type) {
+    $classes = array(
+        'BUG' => 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
+        'FEATURE' => 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
+        'IMPROVEMENT' => 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+        'SUPPORT' => 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300'
+    );
+    return isset($classes[$type]) ? $classes[$type] : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200';
+}
+
+function getSupportStatusBadgeClass($status) {
+    $classes = array(
+        'NEW' => 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
+        'TRIAGED' => 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+        'PLANNED' => 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300',
+        'IN_PROGRESS' => 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+        'IN_TEST' => 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300',
+        'DONE' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
+        'REJECTED' => 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
+    );
+    return isset($classes[$status]) ? $classes[$status] : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200';
+}
+
+function getSupportPriorityBadgeClass($priority) {
+    $classes = array(
+        'LOW' => 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
+        'NORMAL' => 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+        'HIGH' => 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+        'CRITICAL' => 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
+    );
+    return isset($classes[$priority]) ? $classes[$priority] : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200';
+}
+
+function isSupportClosedStatus($status) {
+    return in_array($status, array('DONE', 'REJECTED'), true);
+}
+
+function canEditSupportRequest($request, $user) {
+    if (!$request || !$user || empty($user['id'])) return false;
+    if (isAdmin($user)) return true;
+    if (isSupportClosedStatus(isset($request['status']) ? $request['status'] : '')) return false;
+
+    $uid = $user['id'];
+    if (isset($request['reporter_id']) && $request['reporter_id'] === $uid) return true;
+    if (!empty($request['assignee_id']) && $request['assignee_id'] === $uid) return true;
+    return false;
+}
+
+function canManageSupportRequest($request, $user) {
+    if (!$request || !$user || empty($user['id'])) return false;
+    if (isAdmin($user)) return true;
+    return !empty($request['assignee_id']) && $request['assignee_id'] === $user['id'];
+}
+
+function canDeleteSupportRequest($request, $user) {
+    return $request && $user && isAdmin($user);
+}
+
+function canDeleteSupportAttachment($attachment, $request, $user) {
+    if (!$attachment || !$request || !$user || empty($user['id'])) return false;
+    if (isAdmin($user)) return true;
+    return !empty($attachment['uploaded_by']) && $attachment['uploaded_by'] === $user['id'];
+}
+
+function renderSupportReferenceLinks($value) {
+    $value = trim((string)$value);
+    if ($value === '') return '';
+
+    $parts = preg_split('/[\r\n,]+/', $value, -1, PREG_SPLIT_NO_EMPTY);
+    $html = '<div class="space-y-1">';
+    $jiraBase = 'https://jira.gelirler.gov.tr/browse/';
+    foreach ($parts as $item) {
+        $item = trim($item);
+        if ($item === '') continue;
+
+        $url = '';
+        if (preg_match('/^https?:\/\//i', $item)) {
+            $url = $item;
+        } elseif (preg_match('/^[A-Za-z][A-Za-z0-9]+-[0-9]+$/', $item)) {
+            $url = $jiraBase . $item;
+        }
+
+        if ($url !== '') {
+            $display = preg_replace('/^https?:\/\//', '', $url);
+            $display = rtrim($display, '/');
+            $html .= '<a href="' . escapeHtml($url) . '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-sm text-blue-600 dark:text-blue-400 hover:underline break-all">🔗 ' . escapeHtml($display) . '</a>';
+        } else {
+            $html .= '<span class="text-sm text-gray-700 dark:text-gray-300 break-all">' . escapeHtml($item) . '</span>';
+        }
+    }
+    $html .= '</div>';
+    return $html;
+}
+
+function buildSupportAiBrief($request, $attachments = array()) {
+    if (!$request) return '';
+
+    $type = isset($request['type']) ? $request['type'] : 'BUG';
+    $title = isset($request['title']) ? $request['title'] : '';
+    $module = isset($request['module']) ? trim($request['module']) : '';
+    $id = isset($request['id']) ? $request['id'] : '';
+
+    $lines = array();
+    $lines[] = '# [' . $type . '] ' . $title;
+    $lines[] = '';
+    $lines[] = '- Talep No: ' . $id;
+    $lines[] = '- Modül: ' . ($module !== '' ? $module : 'Belirtilmemiş');
+    $lines[] = '- Ortam: ' . getSupportEnvironmentLabel(isset($request['environment']) ? $request['environment'] : 'TEST');
+    $lines[] = '- Öncelik: ' . getSupportPriorityLabel(isset($request['priority']) ? $request['priority'] : 'NORMAL');
+    $lines[] = '- Durum: ' . getSupportStatusLabel(isset($request['status']) ? $request['status'] : 'NEW');
+    $lines[] = '- Bildiren: ' . (isset($request['reporter_name']) && $request['reporter_name'] !== '' ? $request['reporter_name'] : '-');
+    $assigneeName = isset($request['assignee_name']) ? $request['assignee_name'] : '';
+    $lines[] = '- Atanan: ' . ($assigneeName !== '' ? $assigneeName : 'Atanmadı');
+    if (!empty($request['created_at'])) $lines[] = '- Oluşturma: ' . formatDateTime($request['created_at']);
+    if (!empty($request['updated_at'])) $lines[] = '- Güncelleme: ' . formatDateTime($request['updated_at']);
+
+    $sections = array(
+        'Açıklama' => 'description',
+        'Tekrar Adımları' => 'steps_to_reproduce',
+        'Beklenen Sonuç' => 'expected_result',
+        'Gerçekleşen Sonuç' => 'actual_result',
+        'İş Kuralları / Kısıtlar' => 'business_rules',
+        'Kabul Kriterleri' => 'acceptance_criteria',
+        'İlgili Dosyalar' => 'related_files',
+        'Referans Linki' => 'reference_link',
+        'Çözüm Notu' => 'resolution_note'
+    );
+
+    $brief = implode("\n", $lines);
+    foreach ($sections as $heading => $field) {
+        $value = isset($request[$field]) ? trim((string)$request[$field]) : '';
+        if ($value !== '') {
+            $brief .= "\n\n## " . $heading . "\n" . $value;
+        }
+    }
+
+    if (!empty($attachments)) {
+        $brief .= "\n\n## Ekran Görüntüleri / Ekler";
+        foreach ($attachments as $att) {
+            $name = isset($att['file_name']) ? $att['file_name'] : '';
+            if ($name === '') continue;
+            $size = !empty($att['file_size']) ? ' (' . formatFileSize((int)$att['file_size']) . ')' : '';
+            $brief .= "\n- " . $name . $size;
+        }
+    }
+
+    return $brief . "\n";
+}

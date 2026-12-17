@@ -1,0 +1,10 @@
+# Destek & Talep ekleri dogrudan web uzerinden erisilemez.
+# Dosyalar yalnizca api/support-attachment.php uzerinden yetkili kullanicilara sunulur.
+
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
