@@ -74,15 +74,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $note = isset($_POST['note']) ? $_POST['note'] : '';
             $date = isset($_POST['date']) ? $_POST['date'] : $selectedDate;
             $userId = $isAdmin && !empty($_POST['user_id']) ? $_POST['user_id'] : $effectiveUserId;
+            $allowNonWorkday = !empty($_POST['allow_non_workday']);
+            $options = array('allow_non_workday' => $allowNonWorkday);
 
             if (!empty($_POST['range_end'])) {
-                $result = setDailyStatusRange($userId, $date, $_POST['range_end'], $type, $note);
+                $result = setDailyStatusRange($userId, $date, $_POST['range_end'], $type, $note, $options);
             } else {
-                $result = setDailyStatus($userId, $date, $type, $note);
+                $result = setDailyStatus($userId, $date, $type, $note, $options);
             }
 
             if (isset($result['error'])) {
                 flash('error', $result['error']);
+            } elseif (is_array($result) && isset($result['skipped_non_workdays']) && !empty($result['skipped_non_workdays'])) {
+                $skipped = $result['skipped_non_workdays'];
+                $sample = array_slice($skipped, 0, 5);
+                $msg = 'Durum güncellendi. Hafta sonu/tatil olduğu için atlanan günler: ' . implode(', ', $sample);
+                if (count($skipped) > 5) $msg .= ' (+' . (count($skipped) - 5) . ' gün)';
+                flash('success', $msg);
             } else {
                 flash('success', 'Durum güncellendi');
             }
@@ -239,6 +247,14 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
                        class="w-full px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700"
                        placeholder="Not ekle...">
             </div>
+
+            <label class="mt-2 inline-flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
+                <input type="checkbox" name="allow_non_workday" id="allowNonWorkday" value="1" class="mt-0.5 rounded border-gray-300 dark:border-gray-600">
+                <span>
+                    Hafta sonu / resmi tatile izin ver
+                    <span class="block text-[11px] text-gray-400 mt-0.5">Varsayılan kapalı. Sadece gerekliyse işaretleyin.</span>
+                </span>
+            </label>
 
             <div id="rangeDisplay" class="hidden mt-1 text-xs text-gray-500"></div>
         </form>

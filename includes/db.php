@@ -382,15 +382,40 @@ function getDailyStatusByUserAndDate($userId, $date) {
     return db_pdo_get_daily_status_by_user_and_date($userId, $date);
 }
 
-function setDailyStatus($userId, $date, $type, $note = '') {
+function getNonWorkdayReason($date) {
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$date)) return '';
+    $ts = strtotime($date . ' 12:00:00');
+    if ($ts === false) return '';
+    $dow = (int)date('N', $ts); // 6=Cmt, 7=Paz
+    if ($dow === 6 || $dow === 7) {
+        return 'Hafta sonu';
+    }
+    $holiday = getHoliday($date);
+    if (is_array($holiday) && !empty($holiday['date'])) {
+        $name = isset($holiday['name']) ? trim($holiday['name']) : '';
+        return $name !== '' ? ('Resmi tatil: ' . $name) : 'Resmi tatil';
+    }
+    return '';
+}
+
+function setDailyStatus($userId, $date, $type, $note = '', $options = array()) {
     $validTypes = array('OFFICE', 'REMOTE', 'LEAVE', 'SICK');
     if (!in_array($type, $validTypes, true)) {
         return array('error' => 'Geçersiz durum');
     }
+
+    $allowNonWorkday = is_array($options) && !empty($options['allow_non_workday']);
+    if (!$allowNonWorkday) {
+        $reason = getNonWorkdayReason($date);
+        if ($reason !== '') {
+            return array('error' => $reason . ' için durum girişi varsayılan olarak kapalı. Gerekliyse "Hafta sonu/tatil gününe izin ver" seçeneğini işaretleyin.');
+        }
+    }
+
     return db_pdo_set_daily_status($userId, $date, $type, $note);
 }
 
-function setDailyStatusRange($userId, $startDate, $endDate, $type, $note = '') {
+function setDailyStatusRange($userId, $startDate, $endDate, $type, $note = '', $options = array()) {
     $validTypes = array('OFFICE', 'REMOTE', 'LEAVE', 'SICK');
     if (!in_array($type, $validTypes, true)) {
         return array('error' => 'Geçersiz durum');
@@ -398,9 +423,30 @@ function setDailyStatusRange($userId, $startDate, $endDate, $type, $note = '') {
 
     $start = new DateTime($startDate);
     $end = new DateTime($endDate);
+    if ($start > $end) {
+        return array('error' => 'Başlangıç tarihi bitiş tarihinden sonra olamaz');
+    }
+
+    $allowNonWorkday = is_array($options) && !empty($options['allow_non_workday']);
     $results = array();
+    $skipped = array();
     for ($d = clone $start; $d <= $end; $d->modify('+1 day')) {
-        $results[] = setDailyStatus($userId, $d->format('Y-m-d'), $type, $note);
+        $dateStr = $d->format('Y-m-d');
+        if (!$allowNonWorkday) {
+            $reason = getNonWorkdayReason($dateStr);
+            if ($reason !== '') {
+                $skipped[] = $dateStr;
+                continue;
+            }
+        }
+        $results[] = setDailyStatus($userId, $dateStr, $type, $note, array('allow_non_workday' => true));
+    }
+
+    if (empty($results) && !empty($skipped)) {
+        return array('error' => 'Seçilen aralıktaki tüm günler hafta sonu veya resmi tatil. Gerekliyse "Hafta sonu/tatil gününe izin ver" seçeneğini işaretleyin.');
+    }
+    if (!empty($skipped)) {
+        return array('results' => $results, 'skipped_non_workdays' => $skipped);
     }
     return $results;
 }

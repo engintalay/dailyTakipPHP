@@ -63,10 +63,13 @@ if ($method === 'GET') {
             jsonResponse(array('error' => 'Geçersiz durum'), 400);
         }
 
+        $allowNonWorkday = !empty($input['allow_non_workday']);
+        $options = array('allow_non_workday' => $allowNonWorkday);
+
         if ($rangeEnd) {
-            $result = setDailyStatusRange($targetUserId, $date, $rangeEnd, $type, $note);
+            $result = setDailyStatusRange($targetUserId, $date, $rangeEnd, $type, $note, $options);
         } else {
-            $result = setDailyStatus($targetUserId, $date, $type, $note);
+            $result = setDailyStatus($targetUserId, $date, $type, $note, $options);
         }
 
         if (isset($result['error'])) {
