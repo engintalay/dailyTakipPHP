@@ -57,6 +57,16 @@ function team_user_is_coordinator($userId) {
 
 $activeProjectId = isset($_SESSION['project_id']) ? (int)$_SESSION['project_id'] : 0;
 
+// Proje izolasyonu: baska projelerdeki kullanicilar uzerinde islem yapilamaz.
+function team_is_project_member($userId, $projectId) {
+    if (!$userId || !$projectId) return false;
+    $row = db_pdo_fetch(
+        "SELECT 1 AS ok FROM project_members WHERE project_id = ? AND user_id = ?",
+        array($projectId, $userId)
+    );
+    return (bool)$row;
+}
+
 if (!team_is_coordinator($currentUser['id'], $activeProjectId)) {
     flash('error', 'Bu ekip yönetimi ekranına yalnızca proje koordinatörleri girebilir');
     header('Location: ' . APP_URL . 'index.php');
@@ -80,6 +90,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $target = $targetUserId ? getUserById($targetUserId) : null;
         if (!$target) {
             flash('error', 'Kullanıcı bulunamadı');
+        } elseif (!team_is_project_member($targetUserId, $activeProjectId)) {
+            flash('error', 'Kullanıcı seçili projede değil');
         } elseif (!empty($target['global_role']) && $target['global_role'] === 'SUPER_ADMIN') {
             // GORUNURLUK: super admin hesaplari koordinator listelerinde gorunmez
             flash('error', 'Kullanıcı bulunamadı');
@@ -117,7 +129,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'add_to_project') {
         // Ekip uyesi ama projede degil: projeye MEMBER olarak ekle
-        if (!isCoordinatorOf($currentUser['id'], $targetUserId)) {
+        if (!team_is_project_member($targetUserId, $activeProjectId)) {
+            flash('error', 'Kullanıcı seçili projede değil');
+        } elseif (!isCoordinatorOf($currentUser['id'], $targetUserId)) {
             flash('error', 'Yalnızca kendi ekibinizdeki kullanıcıları projeye ekleyebilirsiniz');
         } elseif (team_user_is_coordinator($targetUserId)) {
             flash('error', 'Koordinatör rolündeki kullanıcılar projeye eklenemez');
@@ -169,16 +183,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'remove_team') {
-        // Yalnizca kendi ekibindekiler
-        if (!isCoordinatorOf($currentUser['id'], $targetUserId)) {
+        // Yalnizca kendi ekibindeki ve aktif projedeki kullanicilar
+        if (!team_is_project_member($targetUserId, $activeProjectId)) {
+            flash('error', 'Kullanıcı seçili projede değil');
+        } elseif (!isCoordinatorOf($currentUser['id'], $targetUserId)) {
             flash('error', 'Yalnızca kendi ekibinizdeki kullanıcıları çıkarabilirsiniz');
         } else {
             removeUserCoordinator($targetUserId);
             flash('success', 'Kullanıcı ekibinizden çıkarıldı (proje üyeliği duruyor)');
         }
     } elseif ($action === 'remove_project') {
-        // Hem ekipten hem aktif projeden cikar
-        if (!isCoordinatorOf($currentUser['id'], $targetUserId)) {
+        // Hem ekipten hem aktif projeden cikar (yalnizca aktif proje uyesi)
+        if (!team_is_project_member($targetUserId, $activeProjectId)) {
+            flash('error', 'Kullanıcı seçili projede değil');
+        } elseif (!isCoordinatorOf($currentUser['id'], $targetUserId)) {
             flash('error', 'Yalnızca kendi ekibinizdeki kullanıcıları çıkarabilirsiniz');
         } else {
             try {
@@ -200,30 +218,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 /* ----------------------------- veriler ----------------------------- */
 
-$team = db_pdo_get_coordinator_team($currentUser['id']);
-// GORUNURLUK: koordinator kendi ekip listesinde super admin hesap goremez
-$team = array_values(array_filter($team, function ($t) {
-    return empty($t['global_role']) || $t['global_role'] !== 'SUPER_ADMIN';
-}));
-$teamIds = array();
-foreach ($team as $t) {
-    $teamIds[$t['id']] = true;
-}
-
-// Ekip uyesi olmayan, aktif PROGRAMMER kullanicilar (ekleme adaylari)
-// GORUNURLUK: super admin hesaplari listelenmez.
-// YETKI: baska koordinatorler listelenmez (eklenemezler).
-$addCandidates = array();
-foreach (db_pdo_get_all_users(true) as $u) {
-    if (isset($teamIds[$u['id']])) continue;
-    if ($u['id'] === $currentUser['id']) continue;
-    if (!empty($u['global_role']) && $u['global_role'] === 'SUPER_ADMIN') continue;
-    if (getUserType($u) !== 'PROGRAMMER') continue;
-    if (team_user_is_coordinator($u['id'])) continue;
-    $addCandidates[] = $u;
-}
-
-// Ekip uyesi projede mi?
+// Aktif projenin uyeleri — tum islemler bu projeyle sinirlidir.
 $projectMemberIds = array();
 $rows = db_pdo_fetchAll(
     "SELECT user_id FROM project_members WHERE project_id = ?",
@@ -231,6 +226,35 @@ $rows = db_pdo_fetchAll(
 );
 foreach ($rows as $r) {
     $projectMemberIds[$r['user_id']] = true;
+}
+
+$team = db_pdo_get_coordinator_team($currentUser['id']);
+// GORUNURLUK: koordinator kendi ekip listesinde super admin hesap goremez
+$team = array_values(array_filter($team, function ($t) {
+    return empty($t['global_role']) || $t['global_role'] !== 'SUPER_ADMIN';
+}));
+// PROJE IZOLASYONU: ekip baglantisi global olsa da baska projelerdeki
+// kullanicilar bu ekranda gorunmez ve uzerlerinde islem yapilamaz.
+$team = array_values(array_filter($team, function ($t) use ($projectMemberIds) {
+    return isset($projectMemberIds[$t['id']]);
+}));
+$teamIds = array();
+foreach ($team as $t) {
+    $teamIds[$t['id']] = true;
+}
+
+// Ekip uyesi olmayan, aktif projedeki PROGRAMMER kullanicilar (ekleme adaylari)
+// GORUNURLUK: super admin hesaplari listelenmez.
+// YETKI: baska koordinatorler listelenmez (eklenemezler).
+$addCandidates = array();
+foreach (db_pdo_get_all_users(true) as $u) {
+    if (!isset($projectMemberIds[$u['id']])) continue;
+    if (isset($teamIds[$u['id']])) continue;
+    if ($u['id'] === $currentUser['id']) continue;
+    if (!empty($u['global_role']) && $u['global_role'] === 'SUPER_ADMIN') continue;
+    if (getUserType($u) !== 'PROGRAMMER') continue;
+    if (team_user_is_coordinator($u['id'])) continue;
+    $addCandidates[] = $u;
 }
 
 include __DIR__ . '/../../includes/header.php';
@@ -241,7 +265,7 @@ include __DIR__ . '/../../includes/header.php';
         <div>
             <h1 class="text-2xl font-bold">Ekip Yönetimi</h1>
             <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                Ekibinizde <?php echo count($team); ?> kişi var. Buradan yalnızca kendi ekibinizi yönetirsiniz.
+                Seçili projedeki ekibinizde <?php echo count($team); ?> kişi var. Diğer projelerinizdeki kullanıcılar burada görünmez.
             </p>
         </div>
     </div>
@@ -323,7 +347,7 @@ include __DIR__ . '/../../includes/header.php';
         <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5">
             <h2 class="font-semibold mb-1">➕ Programcı Ekle</h2>
             <p class="text-xs text-gray-400 mb-4">
-                Sisteme kayitli programcilari ekibinize ekler. Projede degilse otomatik projeye de alınır.
+                Yalnızca seçili projedeki programcıları ekibinize ekleyebilirsiniz.
                 Başka koordinatöre bağlı kullanıcılar listelenmez.
             </p>
             <?php if (empty($addCandidates)): ?>
@@ -350,7 +374,7 @@ include __DIR__ . '/../../includes/header.php';
         <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5">
             <h2 class="font-semibold mb-1">🆕 Yeni Programcı Oluştur</h2>
             <p class="text-xs text-gray-400 mb-4">
-                Yeni hesap açılır (tipi Programcı, rolü projede Kullanıcı) ve otomatik olarak ekibinize eklenir.
+                Yeni hesap açılır (tipi Programcı, rolü projede Kullanıcı), seçili projeye ve ekibinize eklenir.
             </p>
             <form method="POST" class="space-y-3">
                 <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
