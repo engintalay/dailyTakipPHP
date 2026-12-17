@@ -18,12 +18,30 @@ $filterUser = isset($_GET['userId']) ? $_GET['userId'] : '';
 $filterTag = isset($_GET['tag']) ? $_GET['tag'] : '';
 $filterStart = isset($_GET['startDate']) ? $_GET['startDate'] : '';
 $filterEnd = isset($_GET['endDate']) ? $_GET['endDate'] : '';
-$reportDate = $filterStart ? $filterStart : ($filterEnd ? $filterEnd : date('Y-m-d'));
+
+// Kısa yol: ?addDate=YYYY-MM-DD formu o tarihle aç (ve yönetici ise kullanıcıyı seç)
+$addDate = isset($_GET['addDate']) ? $_GET['addDate'] : '';
+if ($addDate !== '') {
+    $addDateDt = DateTime::createFromFormat('Y-m-d', $addDate);
+    if (!$addDateDt || $addDateDt->format('Y-m-d') !== $addDate) $addDate = '';
+}
+
+$reportDate = $filterStart ? $filterStart : ($filterEnd ? $filterEnd : ($addDate !== '' ? $addDate : date('Y-m-d')));
 
 // Get users for admin
 $users = array();
 if ($isAdmin) {
     $users = getAllUsers(true);
+}
+
+// addDate ile gelen kullanıcı gerçekten aktif proje üyesi mi?
+$addUserId = ($isAdmin && !empty($_GET['userId'])) ? $_GET['userId'] : '';
+if ($addUserId !== '') {
+    $validAddUser = false;
+    foreach ($users as $u) {
+        if ($u['id'] === $addUserId) { $validAddUser = true; break; }
+    }
+    if (!$validAddUser) $addUserId = '';
 }
 
 // Build filters
@@ -58,7 +76,7 @@ include __DIR__ . '/../includes/header.php';
             <h1 class="text-2xl font-bold">Daily Notlar</h1>
             <p class="text-sm text-gray-500 dark:text-gray-400 mt-1"><?php echo escapeHtml(formatDateShort($reportDate)); ?> özeti</p>
         </div>
-        <button id="toggleAddForm" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">+ Not Ekle</button>
+        <button id="toggleAddForm" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"><?php echo $addDate !== '' ? 'Formu Kapat' : '+ Not Ekle'; ?></button>
     </div>
 
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -81,7 +99,7 @@ include __DIR__ . '/../includes/header.php';
     </div>
 
     <!-- Add/Edit Form -->
-    <form id="addNoteForm" method="POST" action="<?php echo APP_URL; ?>api/daily-notes.php" class="hidden bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 space-y-4" enctype="multipart/form-data">
+    <form id="addNoteForm" method="POST" action="<?php echo APP_URL; ?>api/daily-notes.php" class="<?php echo $addDate !== '' ? '' : 'hidden '; ?>bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 space-y-4" enctype="multipart/form-data">
         <input type="hidden" name="action" id="formAction" value="create">
         <input type="hidden" name="note_id" id="noteId">
         <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
@@ -95,9 +113,9 @@ include __DIR__ . '/../includes/header.php';
         <div>
             <label class="block text-sm font-medium mb-1">Kullanıcı</label>
             <select name="user_id" id="noteUserId" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700">
-                <option value="">Kendim (<?php echo escapeHtml($currentUser['name']); ?>)</option>
+                <option value="" <?php echo $addUserId === '' ? 'selected' : ''; ?>>Kendim (<?php echo escapeHtml($currentUser['name']); ?>)</option>
                 <?php foreach ($users as $u): ?>
-                <option value="<?php echo $u['id']; ?>"><?php echo escapeHtml($u['name']); ?></option>
+                <option value="<?php echo $u['id']; ?>" <?php echo $addUserId === $u['id'] ? 'selected' : ''; ?>><?php echo escapeHtml($u['name']); ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
@@ -109,7 +127,7 @@ include __DIR__ . '/../includes/header.php';
             <label class="block text-sm font-medium mb-1">Tarih</label>
             <input type="date" name="date" id="noteDate" required
                    class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700"
-                   value="<?php echo date('Y-m-d'); ?>">
+                   value="<?php echo escapeHtml($addDate !== '' ? $addDate : date('Y-m-d')); ?>">
         </div>
 
         <div>
@@ -614,6 +632,19 @@ function loadTodayNote() {
             // Silent fail - this is just convenience
         });
 }
+
+<?php if ($addDate !== ''): ?>
+// addDate kısa yolu: form açık gelir, içerik alanına odaklan ve parametreyi temizle
+(function() {
+    var content = document.getElementById('noteContent');
+    if (content) content.focus();
+    if (window.history && window.history.replaceState) {
+        var u = new URL(window.location.href);
+        u.searchParams.delete('addDate');
+        window.history.replaceState({}, '', u.pathname + (u.search || '') + u.hash);
+    }
+})();
+<?php endif; ?>
 </script>
 
 <?php include __DIR__ . '/../includes/footer.php'; ?>

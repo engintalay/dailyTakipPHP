@@ -454,21 +454,21 @@ if ($isSuperAdmin) {
                             <p class="text-sm font-semibold text-red-800 dark:text-red-200">
                                 Son 7 günde <?php echo count($missingDailyDates); ?> gün için daily notu eksik
                             </p>
-                            <p class="text-xs text-red-700 dark:text-red-300 mt-1">
-                                Eksik günler:
-                                <?php
-                                $labels = array();
-                                foreach ($missingDailyDates as $missingDate) {
-                                    $labels[] = formatDateShort($missingDate);
-                                }
-                                echo escapeHtml(implode(', ', $labels));
-                                ?>
-                            </p>
+                            <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                <span class="text-xs text-red-700 dark:text-red-300 mr-1">Eksik günler (tıklayıp o güne not ekleyin):</span>
+                                <?php foreach ($missingDailyDates as $missingDate): ?>
+                                <a href="<?php echo APP_URL; ?>pages/daily.php?addDate=<?php echo escapeHtml($missingDate); ?>"
+                                   title="<?php echo escapeHtml(formatDateShort($missingDate)); ?> gününe not ekle"
+                                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-900/40 border border-red-300 dark:border-red-700 text-xs font-medium text-red-800 dark:text-red-200 hover:bg-red-200 dark:hover:bg-red-800/60">
+                                    + <?php echo escapeHtml(formatDateShort($missingDate)); ?>
+                                </a>
+                                <?php endforeach; ?>
+                            </div>
                         </div>
                     </div>
-                    <a href="<?php echo APP_URL; ?>pages/daily.php?startDate=<?php echo escapeHtml($missingDailyDates[0]); ?>"
+                    <a href="<?php echo APP_URL; ?>pages/daily.php?addDate=<?php echo escapeHtml($missingDailyDates[0]); ?>"
                        class="shrink-0 px-3 py-1.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700">
-                        Daily girişi yap →
+                        Not ekle →
                     </a>
                 </div>
             </div>

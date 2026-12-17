@@ -15,17 +15,29 @@ $users = $isAdmin ? getAllUsers(true) : array();
 // Filters
 $targetUserId = isset($_GET['userId']) ? $_GET['userId'] : '';
 $selectedDate = isset($_GET['date']) ? $_GET['date'] : date('Y-m-d');
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $selectedDate)) $selectedDate = date('Y-m-d');
 
 // Get current user's status for today
 $status = getDailyStatusByUserAndDate($effectiveUserId, $selectedDate);
 
 // Check for missing status warnings
-$missingStatusUsers = $isAdmin ? getUsersWithMissingStatus() : array();
+$allMissingStatus = getUsersWithMissingStatus();
+$missingStatusUsers = $isAdmin ? $allMissingStatus : array();
+$personalMissingDates = array();
+if (!$isAdmin) {
+    foreach ($allMissingStatus as $mu) {
+        if (isset($mu['user']['id']) && $mu['user']['id'] === $effectiveUserId) {
+            $personalMissingDates = $mu['missing_dates'];
+            break;
+        }
+    }
+}
 $todayStatus = getDailyStatusByUserAndDate($effectiveUserId, date('Y-m-d'));
 $missingToday = ($todayStatus === null);
 
 // Get month statuses for calendar
-$currentMonth = isset($_GET['month']) ? $_GET['month'] : date('Y-m');
+$currentMonth = isset($_GET['month']) ? $_GET['month'] : substr($selectedDate, 0, 7);
+if (!preg_match('/^\d{4}-\d{2}$/', $currentMonth)) $currentMonth = date('Y-m');
 list($year, $month) = explode('-', $currentMonth);
 $monthNames = array('', 'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık');
 $monthLabel = $monthNames[(int)$month] . ' ' . $year;
@@ -98,21 +110,40 @@ $currentPath = 'pages/status.php';
     <?php if ($isAdmin && !empty($missingStatusUsers)): ?>
     <div class="bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800 rounded-lg p-3">
         <h3 class="text-sm font-semibold mb-2">⚠️ Eksik Durum Uyarısı</h3>
-        <p class="text-xs mb-2">Aşağıdaki kullanıcılar için mevcut ve gelecek hafta (Pzt-Cum) için durum girilmemiş:</p>
-        <ul class="text-xs space-y-1">
-            <?php foreach ($missingStatusUsers as $mu): ?>
-            <li class="flex flex-wrap gap-1">
-                <span class="font-medium"><?php echo escapeHtml($mu['user']['name']); ?>:</span>
-                <span class="opacity-80">
-                    <?php
-                    $dates = array_slice($mu['missing_dates'], 0, 3);
-                    echo escapeHtml(implode(', ', $dates));
-                    if (count($mu['missing_dates']) > 3) echo ' (+'.(count($mu['missing_dates'])-3).' daha)';
-                    ?>
-                </span>
+        <p class="text-xs mb-2">Aşağıdaki kullanıcılar için mevcut ve gelecek hafta (Pzt-Cum) için durum girilmemiş. Tarihe tıklayarak doğrudan durum girebilirsiniz:</p>
+        <ul class="text-xs space-y-1.5">
+            <?php foreach ($missingStatusUsers as $mu):
+                $muId = $mu['user']['id'];
+                $muName = $mu['user']['name'];
+            ?>
+            <li class="flex flex-wrap items-center gap-1.5">
+                <span class="font-medium"><?php echo escapeHtml($muName); ?>:</span>
+                <?php foreach ($mu['missing_dates'] as $d): ?>
+                <a href="<?php echo escapeHtml(APP_URL . 'pages/status.php?userId=' . $muId . '&date=' . $d . '&month=' . substr($d, 0, 7)); ?>#statusForm"
+                   title="<?php echo escapeHtml($muName . ' — ' . formatDateShort($d) . ' durumu gir'); ?>"
+                   class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 font-medium hover:bg-amber-200 dark:hover:bg-amber-800/60">
+                    + <?php echo date('d.m', strtotime($d)); ?>
+                </a>
+                <?php endforeach; ?>
             </li>
             <?php endforeach; ?>
         </ul>
+    </div>
+    <?php endif; ?>
+
+    <?php if (!$isAdmin && !empty($personalMissingDates)): ?>
+    <div class="bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800 rounded-lg p-3">
+        <h3 class="text-sm font-semibold mb-2">⚠️ Eksik Durum Uyarısı</h3>
+        <p class="text-xs mb-2">Mevcut ve gelecek hafta (Pzt-Cum) için durum girmediğiniz günler. Tarihe tıklayarak doğrudan durum girebilirsiniz:</p>
+        <div class="flex flex-wrap gap-1.5 text-xs">
+            <?php foreach ($personalMissingDates as $d): ?>
+            <a href="<?php echo escapeHtml(APP_URL . 'pages/status.php?date=' . $d . '&month=' . substr($d, 0, 7)); ?>#statusForm"
+               title="<?php echo escapeHtml(formatDateShort($d) . ' durumu gir'); ?>"
+               class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 font-medium hover:bg-amber-200 dark:hover:bg-amber-800/60">
+                + <?php echo date('d.m', strtotime($d)); ?>
+            </a>
+            <?php endforeach; ?>
+        </div>
     </div>
     <?php endif; ?>
 

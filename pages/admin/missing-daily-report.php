@@ -181,13 +181,25 @@ include __DIR__ . '/../../includes/header.php';
                             </span>
                         </td>
                         <td class="p-3 text-xs text-gray-600 dark:text-gray-300">
-                            <?php
-                            $labels = array();
-                            foreach ($row['dates'] as $d) {
-                                $labels[] = formatDateShort($d);
-                            }
-                            echo escapeHtml(implode(', ', $labels));
-                            ?>
+                            <?php if ($isAdmin): ?>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <?php foreach ($row['dates'] as $d): ?>
+                                    <a href="<?php echo escapeHtml(APP_URL . 'pages/daily.php?addDate=' . $d . '&userId=' . $row['user']['id']); ?>"
+                                       title="<?php echo escapeHtml(formatDateShort($d)); ?> gününe not ekle"
+                                       class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50">
+                                        + <?php echo escapeHtml(formatDateShort($d)); ?>
+                                    </a>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php else: ?>
+                                <?php
+                                $labels = array();
+                                foreach ($row['dates'] as $d) {
+                                    $labels[] = formatDateShort($d);
+                                }
+                                echo escapeHtml(implode(', ', $labels));
+                                ?>
+                            <?php endif; ?>
                         </td>
                     </tr>
                     <?php endforeach; ?>
@@ -233,7 +245,15 @@ include __DIR__ . '/../../includes/header.php';
                             <?php if ($r['missing_count'] > 0): ?>
                                 <div class="flex flex-wrap gap-1.5">
                                     <?php foreach ($r['missing'] as $u): ?>
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-xs"><?php echo escapeHtml($u['name']); ?></span>
+                                        <?php if ($isAdmin): ?>
+                                        <a href="<?php echo escapeHtml(APP_URL . 'pages/daily.php?addDate=' . $r['date'] . '&userId=' . $u['id']); ?>"
+                                           title="<?php echo escapeHtml($u['name'] . ' için ' . formatDateShort($r['date']) . ' gününe not ekle'); ?>"
+                                           class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-xs">
+                                            + <?php echo escapeHtml($u['name']); ?>
+                                        </a>
+                                        <?php else: ?>
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-xs"><?php echo escapeHtml($u['name']); ?></span>
+                                        <?php endif; ?>
                                     <?php endforeach; ?>
                                 </div>
                             <?php else: ?>
@@ -251,6 +271,11 @@ include __DIR__ . '/../../includes/header.php';
     <p class="text-xs text-gray-500 dark:text-gray-400">
         Not: Rapor aktif proje üyelerine göre hesaplanır. Hafta sonları ve tam gün tatiller hariç tutulur. Yarım gün tatiller dahil edilir. LEAVE/SICK durum girilmiş günler eksik sayılmaz.
     </p>
+    <?php if ($isAdmin): ?>
+    <p class="text-xs text-blue-600 dark:text-blue-400">
+        İpucu: Kullanıcı/gün üzerindeki <strong>+</strong> bağlantısına tıklayarak ilgili güne doğrudan not ekleyebilirsiniz.
+    </p>
+    <?php endif; ?>
 </div>
 
 <?php include __DIR__ . '/../../includes/footer.php'; ?>
