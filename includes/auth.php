@@ -72,9 +72,13 @@ function recordLoginLog($user, $success = true) {
 }
 
 function login($email, $password) {
-    $user = getUserByEmail(trim($email));
+    $emailNorm = strtolower(trim($email));
+    $user = getUserByEmail($emailNorm);
 
     if (!$user || !$user['is_active'] || !verifyPassword($password, $user['password_hash'])) {
+        // Hatali deneme de kaydedilsin (kullanici bulunduysa bilgileriyle, yoksa e-posta ile)
+        $logUser = is_array($user) ? $user : array('id' => null, 'name' => '', 'email' => $emailNorm);
+        recordLoginLog($logUser, false);
         return false;
     }
 

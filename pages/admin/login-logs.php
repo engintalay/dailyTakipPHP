@@ -131,9 +131,9 @@ include __DIR__ . '/../../includes/header.php';
             <h1 class="text-2xl font-bold">Giriş Kayıtları</h1>
             <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
                 <?php if ($isSuper): ?>
-                    Tüm kullanıcıların başarılı giriş kayıtları.
+                    Tüm kullanıcıların giriş kayıtları (başarılı/hatalı).
                 <?php else: ?>
-                    Kendi ekibinizin ve sizin başarılı giriş kayıtlarınız (seçili proje).
+                    Kendi ekibinizin ve sizin giriş kayıtlarınız (başarılı/hatalı, seçili proje).
                 <?php endif; ?>
             </p>
         </div>
@@ -188,6 +188,7 @@ include __DIR__ . '/../../includes/header.php';
                         <th class="text-left p-3 font-medium">Kullanıcı</th>
                         <th class="text-left p-3 font-medium">E-posta</th>
                         <th class="text-left p-3 font-medium">IP</th>
+                        <th class="text-left p-3 font-medium">Sonuç</th>
                         <th class="text-left p-3 font-medium">Tarayıcı</th>
                     </tr>
                 </thead>
@@ -209,11 +210,19 @@ include __DIR__ . '/../../includes/header.php';
                             if ($ts) $timeFmt = date('d.m.Y H:i:s', $ts);
                         }
                     ?>
+                    <?php $ok = !empty($log['success']); ?>
                     <tr class="border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50">
                         <td class="p-3 whitespace-nowrap"><?php echo escapeHtml($timeFmt); ?></td>
                         <td class="p-3 font-medium"><?php echo escapeHtml($displayName); ?></td>
                         <td class="p-3 text-gray-600 dark:text-gray-300"><?php echo escapeHtml(isset($log['email']) ? $log['email'] : ''); ?></td>
                         <td class="p-3 font-mono text-xs"><?php echo escapeHtml(isset($log['ip_address']) ? $log['ip_address'] : ''); ?></td>
+                        <td class="p-3">
+                            <?php if ($ok): ?>
+                            <span class="text-xs px-2 py-0.5 rounded-full font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">Başarılı</span>
+                            <?php else: ?>
+                            <span class="text-xs px-2 py-0.5 rounded-full font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">Hatalı</span>
+                            <?php endif; ?>
+                        </td>
                         <td class="p-3 text-xs text-gray-500 dark:text-gray-400" title="<?php echo escapeHtml($ua); ?>"><?php echo escapeHtml($uaShort); ?></td>
                     </tr>
                     <?php endforeach; ?>
