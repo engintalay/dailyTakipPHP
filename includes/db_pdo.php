@@ -1979,3 +1979,73 @@ function db_pdo_delete_support_attachment($id) {
     );
     return true;
 }
+
+/**
+ * ==================== LOGIN LOGS ====================
+ */
+
+function db_pdo_insert_login_log($data) {
+    $sql = "
+        INSERT INTO login_logs (user_id, user_name, email, ip_address, user_agent, success, created_at)
+        VALUES (:user_id, :user_name, :email, :ip_address, :user_agent, :success, NOW())
+        RETURNING *
+    ";
+    return db_pdo_fetch($sql, array(
+        'user_id' => !empty($data['user_id']) ? $data['user_id'] : null,
+        'user_name' => isset($data['user_name']) ? $data['user_name'] : '',
+        'email' => isset($data['email']) ? $data['email'] : '',
+        'ip_address' => isset($data['ip_address']) ? $data['ip_address'] : '',
+        'user_agent' => isset($data['user_agent']) ? $data['user_agent'] : '',
+        'success' => !empty($data['success']) ? true : false,
+    ));
+}
+
+function db_pdo_get_login_logs($filters = array()) {
+    $params = array();
+    $where = array('1=1');
+
+    if (!empty($filters['user_id'])) {
+        $where[] = "l.user_id = :user_id";
+        $params['user_id'] = $filters['user_id'];
+    }
+    if (!empty($filters['user_ids']) && is_array($filters['user_ids'])) {
+        $ids = array_values(array_filter($filters['user_ids'], function ($v) { return $v !== null && $v !== ''; }));
+        if (!empty($ids)) {
+            $placeholders = array();
+            foreach ($ids as $i => $id) {
+                $key = 'uid' . $i;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $id;
+            }
+            $where[] = "l.user_id IN (" . implode(', ', $placeholders) . ")";
+        } else {
+            $where[] = "1=0";
+        }
+    }
+    if (!empty($filters['date_from'])) {
+        $where[] = "l.created_at >= :date_from";
+        $params['date_from'] = $filters['date_from'] . ' 00:00:00';
+    }
+    if (!empty($filters['date_to'])) {
+        $where[] = "l.created_at <= :date_to";
+        $params['date_to'] = $filters['date_to'] . ' 23:59:59';
+    }
+
+    $limit = isset($filters['limit']) ? (int)$filters['limit'] : 200;
+    if ($limit <= 0) $limit = 200;
+    if ($limit > 1000) $limit = 1000;
+    $offset = isset($filters['offset']) ? (int)$filters['offset'] : 0;
+    if ($offset < 0) $offset = 0;
+
+    $sql = "
+        SELECT l.id, l.user_id, l.user_name, l.email, l.ip_address, l.user_agent, l.success, l.created_at,
+               u.name AS current_user_name
+        FROM login_logs l
+        LEFT JOIN users u ON u.id = l.user_id
+        WHERE " . implode(' AND ', $where) . "
+        ORDER BY l.created_at DESC, l.id DESC
+        LIMIT " . $limit . " OFFSET " . $offset . "
+    ";
+
+    return db_pdo_fetchAll($sql, $params);
+}

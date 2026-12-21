@@ -22,6 +22,55 @@ if (isset($_SESSION['login_time']) && (time() - $_SESSION['login_time']) > 86400
     exit;
 }
 
+function getClientIp() {
+    $candidates = array('HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'REMOTE_ADDR');
+    foreach ($candidates as $key) {
+        if (empty($_SERVER[$key])) continue;
+        $value = trim($_SERVER[$key]);
+        if ($key === 'HTTP_X_FORWARDED_FOR' && strpos($value, ',') !== false) {
+            $parts = explode(',', $value);
+            $value = trim($parts[0]);
+        }
+        $value = preg_replace('/[^0-9a-fA-F:\\.]/', '', $value);
+        if ($value !== '') {
+            if (function_exists('mb_substr')) return mb_substr($value, 0, 64, 'UTF-8');
+            return substr($value, 0, 64);
+        }
+    }
+    return '';
+}
+
+function recordLoginLog($user, $success = true) {
+    if (!function_exists('db_pdo_insert_login_log')) return false;
+    $ua = isset($_SERVER['HTTP_USER_AGENT']) ? (string)$_SERVER['HTTP_USER_AGENT'] : '';
+    if (function_exists('mb_substr')) $ua = mb_substr($ua, 0, 1000, 'UTF-8');
+    else $ua = substr($ua, 0, 1000);
+
+    $email = '';
+    $name = '';
+    $userId = null;
+    if (is_array($user)) {
+        $email = isset($user['email']) ? (string)$user['email'] : '';
+        $name = isset($user['name']) ? (string)$user['name'] : '';
+        $userId = isset($user['id']) ? $user['id'] : null;
+    }
+
+    try {
+        db_pdo_insert_login_log(array(
+            'user_id' => $userId,
+            'user_name' => $name,
+            'email' => $email,
+            'ip_address' => getClientIp(),
+            'user_agent' => $ua,
+            'success' => $success ? true : false,
+        ));
+        return true;
+    } catch (Exception $e) {
+        error_log('login log: ' . $e->getMessage());
+        return false;
+    }
+}
+
 function login($email, $password) {
     $user = getUserByEmail(trim($email));
 
@@ -53,6 +102,9 @@ function login($email, $password) {
             error_log('login project selection: ' . $e->getMessage());
         }
     }
+
+    // Basarili login kaydi (hata girisi engellemez)
+    recordLoginLog($user, true);
 
     // Create attendance record for today (proje seciminden sonra; hata girisi engellemez)
     try {

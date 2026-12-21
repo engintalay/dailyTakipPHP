@@ -59,7 +59,7 @@ $currentPath = $_SERVER['REQUEST_URI'];
 
 // SUPER_ADMIN only has access to project & user management screens
 if ($isSuperAdmin) {
-    $superAllowed = array('admin/projects.php', 'admin/users.php', 'profile.php');
+    $superAllowed = array('admin/projects.php', 'admin/users.php', 'admin/login-logs.php', 'profile.php');
     $superAllowedOk = false;
     foreach ($superAllowed as $allowed) {
         if (strpos($currentPath, $allowed) !== false) {
@@ -205,6 +205,10 @@ if ($isSuperAdmin) {
                    class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'admin/users.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
                     <span class="text-base">👥</span> Kullanıcılar
                 </a>
+                <a href="<?php echo APP_URL; ?>pages/admin/login-logs.php"
+                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'admin/login-logs.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                    <span class="text-base">🕘</span> Giriş Kayıtları
+                </a>
                 <?php elseif ($canViewManagement): ?>
                 <div class="pt-3 pb-1">
                     <p class="px-3 text-xs font-semibold uppercase text-gray-400 dark:text-gray-500">Yönetim</p>
@@ -213,6 +217,10 @@ if ($isSuperAdmin) {
                 <a href="<?php echo APP_URL; ?>pages/admin/team.php"
                    class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'admin/team.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
                     <span class="text-base">👥</span> Ekip Yönetimi
+                </a>
+                <a href="<?php echo APP_URL; ?>pages/admin/login-logs.php"
+                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'admin/login-logs.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                    <span class="text-base">🕘</span> Giriş Kayıtları
                 </a>
                 <?php endif; ?>
                 <a href="<?php echo APP_URL; ?>pages/admin/holidays.php"
@@ -370,10 +378,12 @@ if ($isSuperAdmin) {
                     <a href="<?php echo APP_URL; ?>pages/admin/projects.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/projects.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📁</span> Proje Yönetimi</a>
                     <?php endif; ?>
                     <a href="<?php echo APP_URL; ?>pages/admin/users.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/users.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>👥</span> Kullanıcılar</a>
+                    <a href="<?php echo APP_URL; ?>pages/admin/login-logs.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/login-logs.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🕘</span> Giriş Kayıtları</a>
                     <?php elseif ($canViewManagement): ?>
                     <div class="pt-3 pb-1"><p class="px-3 text-xs font-semibold uppercase text-gray-400">Yönetim</p></div>
                     <?php if ($showTeamManagement): ?>
                     <a href="<?php echo APP_URL; ?>pages/admin/team.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/team.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>👥</span> Ekip Yönetimi</a>
+                    <a href="<?php echo APP_URL; ?>pages/admin/login-logs.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/login-logs.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🕘</span> Giriş Kayıtları</a>
                     <?php endif; ?>
                     <a href="<?php echo APP_URL; ?>pages/admin/holidays.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/holidays.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🎉</span> Tatiller</a>
                     <a href="<?php echo APP_URL; ?>pages/admin/evaluations.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'admin/evaluations.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📝</span> Personel Değerlendirme</a>
