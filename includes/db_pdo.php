@@ -2049,3 +2049,99 @@ function db_pdo_get_login_logs($filters = array()) {
 
     return db_pdo_fetchAll($sql, $params);
 }
+
+/**
+ * ==================== ACTIVITY LOGS ====================
+ */
+
+function db_pdo_insert_activity_log($data) {
+    $sql = "
+        INSERT INTO activity_logs (
+            project_id, user_id, user_name, user_email, user_role, ip_address,
+            method, path, action, entity_type, entity_id, details, user_agent, created_at
+        ) VALUES (
+            :project_id, :user_id, :user_name, :user_email, :user_role, :ip_address,
+            :method, :path, :action, :entity_type, :entity_id, :details, :user_agent, NOW()
+        ) RETURNING *
+    ";
+    return db_pdo_fetch($sql, array(
+        'project_id' => !empty($data['project_id']) ? (int)$data['project_id'] : null,
+        'user_id' => !empty($data['user_id']) ? $data['user_id'] : null,
+        'user_name' => isset($data['user_name']) ? $data['user_name'] : '',
+        'user_email' => isset($data['user_email']) ? $data['user_email'] : '',
+        'user_role' => isset($data['user_role']) ? $data['user_role'] : '',
+        'ip_address' => isset($data['ip_address']) ? $data['ip_address'] : '',
+        'method' => isset($data['method']) ? $data['method'] : '',
+        'path' => isset($data['path']) ? $data['path'] : '',
+        'action' => isset($data['action']) ? $data['action'] : '',
+        'entity_type' => isset($data['entity_type']) ? $data['entity_type'] : '',
+        'entity_id' => isset($data['entity_id']) ? $data['entity_id'] : '',
+        'details' => isset($data['details']) ? $data['details'] : '',
+        'user_agent' => isset($data['user_agent']) ? $data['user_agent'] : '',
+    ));
+}
+
+function db_pdo_get_activity_logs($filters = array()) {
+    $params = array();
+    $where = array('1=1');
+
+    if (!empty($filters['user_id'])) {
+        $where[] = "a.user_id = :user_id";
+        $params['user_id'] = $filters['user_id'];
+    }
+    if (!empty($filters['user_ids']) && is_array($filters['user_ids'])) {
+        $ids = array_values(array_filter($filters['user_ids'], function ($v) { return $v !== null && $v !== ''; }));
+        if (!empty($ids)) {
+            $placeholders = array();
+            foreach ($ids as $i => $id) {
+                $key = 'uid' . $i;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $id;
+            }
+            $where[] = "a.user_id IN (" . implode(', ', $placeholders) . ")";
+        } else {
+            $where[] = "1=0";
+        }
+    }
+    if (!empty($filters['project_id'])) {
+        $where[] = "a.project_id = :project_id";
+        $params['project_id'] = (int)$filters['project_id'];
+    }
+    if (!empty($filters['action'])) {
+        $where[] = "a.action = :action";
+        $params['action'] = $filters['action'];
+    }
+    if (!empty($filters['entity_type'])) {
+        $where[] = "a.entity_type = :entity_type";
+        $params['entity_type'] = $filters['entity_type'];
+    }
+    if (!empty($filters['q'])) {
+        $where[] = "(a.action ILIKE :q OR a.path ILIKE :q OR a.details ILIKE :q OR a.user_name ILIKE :q OR a.user_email ILIKE :q)";
+        $params['q'] = '%' . $filters['q'] . '%';
+    }
+    if (!empty($filters['date_from'])) {
+        $where[] = "a.created_at >= :date_from";
+        $params['date_from'] = $filters['date_from'] . ' 00:00:00';
+    }
+    if (!empty($filters['date_to'])) {
+        $where[] = "a.created_at <= :date_to";
+        $params['date_to'] = $filters['date_to'] . ' 23:59:59';
+    }
+
+    $limit = isset($filters['limit']) ? (int)$filters['limit'] : 200;
+    if ($limit <= 0) $limit = 200;
+    if ($limit > 1000) $limit = 1000;
+    $offset = isset($filters['offset']) ? (int)$filters['offset'] : 0;
+    if ($offset < 0) $offset = 0;
+
+    $sql = "
+        SELECT a.*, p.name AS project_name
+        FROM activity_logs a
+        LEFT JOIN projects p ON p.id = a.project_id
+        WHERE " . implode(' AND ', $where) . "
+        ORDER BY a.created_at DESC, a.id DESC
+        LIMIT " . $limit . " OFFSET " . $offset . "
+    ";
+
+    return db_pdo_fetchAll($sql, $params);
+}

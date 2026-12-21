@@ -324,3 +324,29 @@ CREATE TABLE login_logs (
 
 CREATE INDEX idx_login_logs_created_at ON login_logs(created_at DESC);
 CREATE INDEX idx_login_logs_user_id ON login_logs(user_id, created_at DESC);
+
+-- ============================================
+-- 18. ACTIVITY LOGS
+-- ============================================
+CREATE TABLE activity_logs (
+    id BIGSERIAL PRIMARY KEY,
+    project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+    user_id VARCHAR(50) REFERENCES users(id) ON DELETE SET NULL,
+    user_name VARCHAR(255) NOT NULL DEFAULT '',
+    user_email VARCHAR(255) NOT NULL DEFAULT '',
+    user_role VARCHAR(50) NOT NULL DEFAULT '',
+    ip_address VARCHAR(64) NOT NULL DEFAULT '',
+    method VARCHAR(10) NOT NULL DEFAULT '',
+    path TEXT NOT NULL DEFAULT '',
+    action VARCHAR(100) NOT NULL DEFAULT '',
+    entity_type VARCHAR(100) NOT NULL DEFAULT '',
+    entity_id VARCHAR(100) NOT NULL DEFAULT '',
+    details TEXT NOT NULL DEFAULT '',
+    user_agent TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_activity_logs_created_at ON activity_logs(created_at DESC);
+CREATE INDEX idx_activity_logs_user_id ON activity_logs(user_id, created_at DESC);
+CREATE INDEX idx_activity_logs_project_id ON activity_logs(project_id, created_at DESC);
+CREATE INDEX idx_activity_logs_action ON activity_logs(action, created_at DESC);

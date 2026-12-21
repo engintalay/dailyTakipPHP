@@ -128,6 +128,12 @@ function login($email, $password) {
 }
 
 function logout() {
+    $user = function_exists('getCurrentUser') ? getCurrentUser() : null;
+    if ($user) {
+        logActivity('auth.logout', 'user', isset($user['id']) ? $user['id'] : '', array('email' => isset($user['email']) ? $user['email'] : ''));
+    } else {
+        logActivity('auth.logout', 'user', '', array());
+    }
     session_destroy();
     session_start();
     session_regenerate_id(true);

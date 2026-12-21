@@ -32,3 +32,9 @@ initDatabase();
 // Include auth
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/activity_log.php';
+
+// Otomatik islem logu (login dahil tum sayfa/API istekleri)
+if (PHP_SAPI !== 'cli') {
+    activity_log_auto();
+}
