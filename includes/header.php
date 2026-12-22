@@ -145,51 +145,60 @@ if ($isSuperAdmin) {
 
             <!-- Navigation -->
             <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
-                <?php if (!$isSuperAdmin): ?>
-                <a href="<?php echo APP_URL; ?>index.php"
-                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'index.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
-                    <span class="text-base">📊</span> Dashboard
-                </a>
+                <div class="space-y-1" x-data="{ openMain: true }">
+                    <button type="button" @click="openMain = !openMain"
+                            class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
+                        <span class="flex items-center gap-2"><span class="text-base">🧭</span> Ana Seçenekler</span>
+                        <svg class="w-4 h-4 text-gray-400 transition-transform" :class="openMain ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    <div x-show="openMain" x-cloak class="pl-2 space-y-1">
+                        <?php if (!$isSuperAdmin): ?>
+                        <a href="<?php echo APP_URL; ?>index.php"
+                           class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'index.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                            <span class="text-base">📊</span> Dashboard
+                        </a>
 
-                <a href="<?php echo APP_URL; ?>pages/daily.php"
-                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo basename(parse_url($currentPath, PHP_URL_PATH)) === 'daily.php' ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
-                     <span class="text-base">📝</span> Daily Notlar
-                </a>
-                <a href="<?php echo APP_URL; ?>pages/todos.php"
-                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'todos.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
-                    <span class="text-base">✅</span> Todo İşler
-                </a>
+                        <a href="<?php echo APP_URL; ?>pages/daily.php"
+                           class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo basename(parse_url($currentPath, PHP_URL_PATH)) === 'daily.php' ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                             <span class="text-base">📝</span> Daily Notlar
+                        </a>
+                        <a href="<?php echo APP_URL; ?>pages/todos.php"
+                           class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'todos.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                            <span class="text-base">✅</span> Todo İşler
+                        </a>
 
-                <a href="<?php echo APP_URL; ?>pages/status.php"
-                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo basename(parse_url($currentPath, PHP_URL_PATH)) === 'status.php' ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
-                    <span class="text-base">📍</span> Durum Takibi
-                </a>
+                        <a href="<?php echo APP_URL; ?>pages/status.php"
+                           class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo basename(parse_url($currentPath, PHP_URL_PATH)) === 'status.php' ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                            <span class="text-base">📍</span> Durum Takibi
+                        </a>
 
-                <a href="<?php echo APP_URL; ?>pages/team-status.php"
-                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'team-status.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
-                    <span class="text-base">📅</span> Ekip Takvimi
-                </a>
+                        <a href="<?php echo APP_URL; ?>pages/team-status.php"
+                           class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'team-status.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                            <span class="text-base">📅</span> Ekip Takvimi
+                        </a>
 
-                <a href="<?php echo APP_URL; ?>pages/oncall.php"
-                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'oncall.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
-                    <span class="text-base">🔔</span> Nöbet Takvimi
-                </a>
+                        <a href="<?php echo APP_URL; ?>pages/oncall.php"
+                           class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'oncall.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                            <span class="text-base">🔔</span> Nöbet Takvimi
+                        </a>
 
-                <a href="<?php echo APP_URL; ?>pages/attendance.php"
-                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'attendance.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
-                    <span class="text-base">✅</span> Katılım
-                </a>
+                        <a href="<?php echo APP_URL; ?>pages/attendance.php"
+                           class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'attendance.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                            <span class="text-base">✅</span> Katılım
+                        </a>
 
-                <a href="<?php echo APP_URL; ?>pages/search.php"
-                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'search.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
-                    <span class="text-base">🔍</span> Arama
-                </a>
-                <?php endif; // !isSuperAdmin ?>
+                        <a href="<?php echo APP_URL; ?>pages/search.php"
+                           class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'search.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                            <span class="text-base">🔍</span> Arama
+                        </a>
+                        <?php endif; // !isSuperAdmin ?>
 
-                <a href="<?php echo APP_URL; ?>pages/support.php"
-                   class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'support') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
-                    <span class="text-base">🛟</span> Destek &amp; Talep
-                </a>
+                        <a href="<?php echo APP_URL; ?>pages/support.php"
+                           class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors <?php echo strpos($currentPath, 'support') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>">
+                            <span class="text-base">🛟</span> Destek &amp; Talep
+                        </a>
+                    </div>
+                </div>
 
                 <?php if ($isSuperAdmin || $canViewManagement): ?>
                 <?php
@@ -399,17 +408,26 @@ if ($isSuperAdmin) {
                     <?php endif; ?>
                 </div>
                 <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
-                    <?php if (!$isSuperAdmin): ?>
-                    <a href="<?php echo APP_URL; ?>index.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'index.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📊</span> Dashboard</a>
-                    <a href="<?php echo APP_URL; ?>pages/daily.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo basename(parse_url($currentPath, PHP_URL_PATH)) === 'daily.php' ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📝</span> Daily Notlar</a>
-                    <a href="<?php echo APP_URL; ?>pages/todos.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'todos.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>✅</span> Todo İşler</a>
-                    <a href="<?php echo APP_URL; ?>pages/status.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo basename(parse_url($currentPath, PHP_URL_PATH)) === 'status.php' ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📍</span> Durum Takibi</a>
-                    <a href="<?php echo APP_URL; ?>pages/team-status.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'team-status.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📅</span> Ekip Takvimi</a>
-                    <a href="<?php echo APP_URL; ?>pages/oncall.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'oncall.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🔔</span> Nöbet Takvimi</a>
-                    <a href="<?php echo APP_URL; ?>pages/attendance.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'attendance.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>✅</span> Katılım</a>
-                    <a href="<?php echo APP_URL; ?>pages/search.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'search.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🔍</span> Arama</a>
-                    <?php endif; // !isSuperAdmin ?>
-                    <a href="<?php echo APP_URL; ?>pages/support.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'support') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🛟</span> Destek &amp; Talep</a>
+                    <div class="space-y-1" x-data="{ openMain: true }">
+                        <button type="button" @click="openMain = !openMain"
+                                class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
+                            <span class="flex items-center gap-2"><span class="text-base">🧭</span> Ana Seçenekler</span>
+                            <svg class="w-4 h-4 text-gray-400 transition-transform" :class="openMain ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                        <div x-show="openMain" x-cloak class="pl-2 space-y-1">
+                            <?php if (!$isSuperAdmin): ?>
+                            <a href="<?php echo APP_URL; ?>index.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'index.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📊</span> Dashboard</a>
+                            <a href="<?php echo APP_URL; ?>pages/daily.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo basename(parse_url($currentPath, PHP_URL_PATH)) === 'daily.php' ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📝</span> Daily Notlar</a>
+                            <a href="<?php echo APP_URL; ?>pages/todos.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'todos.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>✅</span> Todo İşler</a>
+                            <a href="<?php echo APP_URL; ?>pages/status.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo basename(parse_url($currentPath, PHP_URL_PATH)) === 'status.php' ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📍</span> Durum Takibi</a>
+                            <a href="<?php echo APP_URL; ?>pages/team-status.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'team-status.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>📅</span> Ekip Takvimi</a>
+                            <a href="<?php echo APP_URL; ?>pages/oncall.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'oncall.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🔔</span> Nöbet Takvimi</a>
+                            <a href="<?php echo APP_URL; ?>pages/attendance.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'attendance.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>✅</span> Katılım</a>
+                            <a href="<?php echo APP_URL; ?>pages/search.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'search.php') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🔍</span> Arama</a>
+                            <?php endif; // !isSuperAdmin ?>
+                            <a href="<?php echo APP_URL; ?>pages/support.php" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm <?php echo strpos($currentPath, 'support') !== false ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'; ?>"><span>🛟</span> Destek &amp; Talep</a>
+                        </div>
+                    </div>
                     <?php if ($isSuperAdmin || $canViewManagement): ?>
                     <?php
                         $mgmtTeamActive = (strpos($currentPath, 'admin/team.php') !== false)
