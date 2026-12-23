@@ -145,7 +145,21 @@ if ($isSuperAdmin) {
 
             <!-- Navigation -->
             <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
-                <div class="space-y-1" x-data="{ openMain: true }">
+                <?php
+                    $pathOnly = parse_url($currentPath, PHP_URL_PATH);
+                    $appBase = rtrim(parse_url(APP_URL, PHP_URL_PATH), '/');
+                    $mainActive = (!$isSuperAdmin && (
+                        $pathOnly === $appBase . '/' || $pathOnly === $appBase . '/index.php'
+                        || basename($pathOnly) === 'daily.php'
+                        || strpos($currentPath, 'todos.php') !== false
+                        || basename($pathOnly) === 'status.php'
+                        || strpos($currentPath, 'team-status.php') !== false
+                        || strpos($currentPath, 'oncall.php') !== false
+                        || strpos($currentPath, 'attendance.php') !== false
+                        || strpos($currentPath, 'search.php') !== false
+                    )) || (strpos($currentPath, 'support') !== false);
+                ?>
+                <div class="space-y-1" x-data="{ openMain: <?php echo $mainActive ? 'true' : 'false'; ?> }">
                     <button type="button" @click="openMain = !openMain"
                             class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                         <span class="flex items-center gap-2"><span class="text-base">🧭</span> Ana Seçenekler</span>
@@ -408,7 +422,21 @@ if ($isSuperAdmin) {
                     <?php endif; ?>
                 </div>
                 <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
-                    <div class="space-y-1" x-data="{ openMain: true }">
+                    <?php
+                        $pathOnly = parse_url($currentPath, PHP_URL_PATH);
+                        $appBase = rtrim(parse_url(APP_URL, PHP_URL_PATH), '/');
+                        $mainActive = (!$isSuperAdmin && (
+                            $pathOnly === $appBase . '/' || $pathOnly === $appBase . '/index.php'
+                            || basename($pathOnly) === 'daily.php'
+                            || strpos($currentPath, 'todos.php') !== false
+                            || basename($pathOnly) === 'status.php'
+                            || strpos($currentPath, 'team-status.php') !== false
+                            || strpos($currentPath, 'oncall.php') !== false
+                            || strpos($currentPath, 'attendance.php') !== false
+                            || strpos($currentPath, 'search.php') !== false
+                        )) || (strpos($currentPath, 'support') !== false);
+                    ?>
+                    <div class="space-y-1" x-data="{ openMain: <?php echo $mainActive ? 'true' : 'false'; ?> }">
                         <button type="button" @click="openMain = !openMain"
                                 class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
                             <span class="flex items-center gap-2"><span class="text-base">🧭</span> Ana Seçenekler</span>
