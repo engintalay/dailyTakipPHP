@@ -72,6 +72,17 @@ if ($action === 'ping') {
     jsonResponse(array('success' => true, 'service' => 'agent-support', 'time' => date('Y-m-d H:i:s')));
 }
 
+if ($action === 'schema_check') {
+    $columns = array();
+    foreach (db_pdo_fetchAll(
+        "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'daily_statuses'"
+    ) as $col) {
+        $columns[$col['column_name']] = $col['data_type'];
+    }
+    $applied = isset($columns['secondary_type']) && isset($columns['leave_type']);
+    jsonResponse(array('success' => true, 'migration_applied' => $applied, 'columns' => $columns));
+}
+
 if ($action === 'list') {
     $filters = array();
     $status = isset($_GET['status']) ? $_GET['status'] : (isset($input['status']) ? $input['status'] : '');
