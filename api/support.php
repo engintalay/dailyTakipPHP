@@ -24,7 +24,8 @@ function support_limit_text($value, $max) {
 
 function support_find_project_user($userId) {
     if (!$userId) return null;
-    foreach (getAllUsers(true) as $u) {
+    $users = function_exists('getAllUsersGlobal') ? getAllUsersGlobal(true) : getAllUsers(true);
+    foreach ($users as $u) {
         if (isset($u['id']) && $u['id'] === $userId) return $u;
     }
     return null;

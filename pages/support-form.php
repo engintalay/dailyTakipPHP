@@ -13,7 +13,7 @@ $isAdmin = isAdmin($currentUser);
 $pageTitle = 'Yeni Destek Talebi';
 $currentPath = 'pages/support-form.php';
 
-$users = getAllUsers(true);
+$users = function_exists('getAllUsersGlobal') ? getAllUsersGlobal(true) : getAllUsers(true);
 $modules = getSupportRequestModules();
 $commonModules = array('Daily Notlar', 'Durum Takibi', 'Tatiller', 'Raporlar', 'Jira İşleri', 'Yetkilendirme', 'Katılım', 'Nöbet Takvimi', 'Ekip Takvimi');
 $modules = array_values(array_unique(array_merge($commonModules, $modules)));

@@ -1676,9 +1676,9 @@ function _db_pdo_support_request_select_sql() {
                ur.name AS reporter_name,
                ua.name AS assignee_name,
                (SELECT COUNT(*) FROM support_request_comments c
-                 WHERE c.request_id = sr.id AND c.project_id = sr.project_id AND c.comment_type = 'COMMENT') AS comment_count,
+                 WHERE c.request_id = sr.id AND c.comment_type = 'COMMENT') AS comment_count,
                (SELECT COUNT(*) FROM support_request_attachments a
-                 WHERE a.request_id = sr.id AND a.project_id = sr.project_id) AS attachment_count
+                 WHERE a.request_id = sr.id) AS attachment_count
         FROM support_requests sr
         JOIN users ur ON sr.reporter_id = ur.id
         LEFT JOIN users ua ON sr.assignee_id = ua.id
@@ -1686,9 +1686,9 @@ function _db_pdo_support_request_select_sql() {
 }
 
 function db_pdo_get_support_requests($filters = array()) {
-    $project_id = db_pdo_get_project_id();
-    $sql = _db_pdo_support_request_select_sql() . " WHERE sr.project_id = :project_id";
-    $params = array('project_id' => $project_id);
+    // Global modul: proje filtresi yok.
+    $sql = _db_pdo_support_request_select_sql() . " WHERE 1=1";
+    $params = array();
 
     if (!empty($filters['status'])) {
         $sql .= " AND sr.status = :status";
@@ -1743,14 +1743,12 @@ function db_pdo_get_support_requests($filters = array()) {
 }
 
 function db_pdo_get_support_request_by_id($id) {
-    $project_id = db_pdo_get_project_id();
-    $sql = _db_pdo_support_request_select_sql() . " WHERE sr.id = :id AND sr.project_id = :project_id";
-    $row = db_pdo_fetch($sql, array('id' => $id, 'project_id' => $project_id));
+    $sql = _db_pdo_support_request_select_sql() . " WHERE sr.id = :id";
+    $row = db_pdo_fetch($sql, array('id' => $id));
     return db_pdo_normalize_support_request($row);
 }
 
 function db_pdo_get_support_request_counts() {
-    $project_id = db_pdo_get_project_id();
     $sql = "
         SELECT
             COUNT(*) AS total,
@@ -1764,9 +1762,8 @@ function db_pdo_get_support_request_counts() {
             SUM(CASE WHEN status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected_count,
             SUM(CASE WHEN status NOT IN ('DONE', 'REJECTED') AND priority = 'CRITICAL' THEN 1 ELSE 0 END) AS critical_count
         FROM support_requests
-        WHERE project_id = :project_id
     ";
-    $row = db_pdo_fetch($sql, array('project_id' => $project_id));
+    $row = db_pdo_fetch($sql);
     $keys = array('total', 'open_count', 'new_count', 'triaged_count', 'planned_count', 'in_progress_count', 'in_test_count', 'done_count', 'rejected_count', 'critical_count');
     $result = array();
     foreach ($keys as $key) {
@@ -1776,10 +1773,8 @@ function db_pdo_get_support_request_counts() {
 }
 
 function db_pdo_get_support_request_modules() {
-    $project_id = db_pdo_get_project_id();
     $rows = db_pdo_fetchAll(
-        "SELECT DISTINCT module FROM support_requests WHERE project_id = :project_id AND module <> '' ORDER BY module",
-        array('project_id' => $project_id)
+        "SELECT DISTINCT module FROM support_requests WHERE module <> '' ORDER BY module"
     );
     $modules = array();
     foreach ($rows as $row) {
@@ -1789,7 +1784,11 @@ function db_pdo_get_support_request_modules() {
 }
 
 function db_pdo_create_support_request($id, $data) {
-    $project_id = db_pdo_get_project_id();
+    // Global modul: project_id opsiyonel (aktif proje varsa bilgi olarak saklanir).
+    $project_id = isset($data['project_id']) && $data['project_id'] !== '' ? (int)$data['project_id'] : null;
+    if ($project_id === null) {
+        try { $project_id = db_pdo_get_project_id(); } catch (Exception $e) { $project_id = null; }
+    }
 
     $type = isset($data['type']) && in_array($data['type'], array('BUG', 'FEATURE', 'IMPROVEMENT', 'SUPPORT'), true) ? $data['type'] : 'BUG';
     $environment = isset($data['environment']) && in_array($data['environment'], array('TEST', 'PROD', 'LOCAL'), true) ? $data['environment'] : 'TEST';
@@ -1835,9 +1834,8 @@ function db_pdo_create_support_request($id, $data) {
 }
 
 function db_pdo_update_support_request($id, $data) {
-    $project_id = db_pdo_get_project_id();
     $sets = array();
-    $params = array('id' => $id, 'project_id' => $project_id);
+    $params = array('id' => $id);
 
     $textFields = array(
         'type', 'title', 'module', 'environment', 'priority', 'status',
@@ -1869,30 +1867,33 @@ function db_pdo_update_support_request($id, $data) {
 
     if (empty($sets)) {
         db_pdo_query(
-            "UPDATE support_requests SET updated_at = NOW() WHERE id = :id AND project_id = :project_id",
-            array('id' => $id, 'project_id' => $project_id)
+            "UPDATE support_requests SET updated_at = NOW() WHERE id = :id",
+            array('id' => $id)
         );
         return db_pdo_get_support_request_by_id($id);
     }
 
     $sets[] = "updated_at = NOW()";
-    $sql = "UPDATE support_requests SET " . implode(', ', $sets) . " WHERE id = :id AND project_id = :project_id RETURNING id";
+    $sql = "UPDATE support_requests SET " . implode(', ', $sets) . " WHERE id = :id RETURNING id";
     db_pdo_fetch($sql, $params);
 
     return db_pdo_get_support_request_by_id($id);
 }
 
 function db_pdo_delete_support_request($id) {
-    $project_id = db_pdo_get_project_id();
     db_pdo_query(
-        "DELETE FROM support_requests WHERE id = :id AND project_id = :project_id",
-        array('id' => $id, 'project_id' => $project_id)
+        "DELETE FROM support_requests WHERE id = :id",
+        array('id' => $id)
     );
     return true;
 }
 
 function db_pdo_add_support_request_comment($id, $requestId, $userId, $comment, $commentType = 'COMMENT') {
-    $project_id = db_pdo_get_project_id();
+    // Global: project_id talebin kaydindan alinir (yoksa NULL).
+    $project_id = null;
+    $req = db_pdo_fetch("SELECT project_id FROM support_requests WHERE id = :id", array('id' => $requestId));
+    if ($req && isset($req['project_id']) && $req['project_id'] !== null) $project_id = (int)$req['project_id'];
+
     if (!in_array($commentType, array('COMMENT', 'CREATED', 'STATUS', 'ASSIGNEE', 'PRIORITY', 'DUE_DATE'), true)) {
         $commentType = 'COMMENT';
     }
@@ -1912,27 +1913,25 @@ function db_pdo_add_support_request_comment($id, $requestId, $userId, $comment, 
 }
 
 function db_pdo_get_support_request_comments($requestId) {
-    $project_id = db_pdo_get_project_id();
     $sql = "
         SELECT c.*, u.name AS user_name
         FROM support_request_comments c
         JOIN users u ON c.user_id = u.id
-        WHERE c.request_id = :request_id AND c.project_id = :project_id
+        WHERE c.request_id = :request_id
         ORDER BY c.created_at ASC, c.id ASC
     ";
-    return db_pdo_fetchAll($sql, array('request_id' => $requestId, 'project_id' => $project_id));
+    return db_pdo_fetchAll($sql, array('request_id' => $requestId));
 }
 
 function db_pdo_get_support_request_attachments($requestId) {
-    $project_id = db_pdo_get_project_id();
     $sql = "
         SELECT a.*, u.name AS uploaded_by_name
         FROM support_request_attachments a
         LEFT JOIN users u ON a.uploaded_by = u.id
-        WHERE a.request_id = :request_id AND a.project_id = :project_id
+        WHERE a.request_id = :request_id
         ORDER BY a.created_at ASC, a.id ASC
     ";
-    $rows = db_pdo_fetchAll($sql, array('request_id' => $requestId, 'project_id' => $project_id));
+    $rows = db_pdo_fetchAll($sql, array('request_id' => $requestId));
     foreach ($rows as &$row) {
         if (isset($row['file_size'])) $row['file_size'] = (int)$row['file_size'];
     }
@@ -1940,18 +1939,20 @@ function db_pdo_get_support_request_attachments($requestId) {
 }
 
 function db_pdo_get_support_attachment_by_id($id) {
-    $project_id = db_pdo_get_project_id();
     $sql = "
         SELECT a.*, u.name AS uploaded_by_name
         FROM support_request_attachments a
         LEFT JOIN users u ON a.uploaded_by = u.id
-        WHERE a.id = :id AND a.project_id = :project_id
+        WHERE a.id = :id
     ";
-    return db_pdo_fetch($sql, array('id' => $id, 'project_id' => $project_id));
+    return db_pdo_fetch($sql, array('id' => $id));
 }
 
 function db_pdo_create_support_attachment($id, $requestId, $fileName, $filePath, $mimeType, $fileSize, $uploadedBy) {
-    $project_id = db_pdo_get_project_id();
+    $project_id = null;
+    $req = db_pdo_fetch("SELECT project_id FROM support_requests WHERE id = :id", array('id' => $requestId));
+    if ($req && isset($req['project_id']) && $req['project_id'] !== null) $project_id = (int)$req['project_id'];
+
     $sql = "
         INSERT INTO support_request_attachments (
             id, project_id, request_id, file_name, file_path, mime_type, file_size, uploaded_by
@@ -1972,10 +1973,9 @@ function db_pdo_create_support_attachment($id, $requestId, $fileName, $filePath,
 }
 
 function db_pdo_delete_support_attachment($id) {
-    $project_id = db_pdo_get_project_id();
     db_pdo_query(
-        "DELETE FROM support_request_attachments WHERE id = :id AND project_id = :project_id",
-        array('id' => $id, 'project_id' => $project_id)
+        "DELETE FROM support_request_attachments WHERE id = :id",
+        array('id' => $id)
     );
     return true;
 }

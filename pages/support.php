@@ -36,7 +36,7 @@ if ($filterOpen) $filters['open_only'] = true;
 
 $requests = getSupportRequests($filters);
 $counts = getSupportRequestCounts();
-$users = getAllUsers(true);
+$users = function_exists('getAllUsersGlobal') ? getAllUsersGlobal(true) : getAllUsers(true);
 
 $modules = getSupportRequestModules();
 $commonModules = array('Daily Notlar', 'Durum Takibi', 'Tatiller', 'Raporlar', 'Jira İşleri', 'Yetkilendirme', 'Katılım', 'Nöbet Takvimi', 'Ekip Takvimi');

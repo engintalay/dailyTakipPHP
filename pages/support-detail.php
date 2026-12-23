@@ -30,7 +30,7 @@ if (!$request) {
 
 $comments = getSupportRequestComments($request['id']);
 $attachments = getSupportRequestAttachments($request['id']);
-$users = getAllUsers(true);
+$users = function_exists('getAllUsersGlobal') ? getAllUsersGlobal(true) : getAllUsers(true);
 
 $canEdit = canEditSupportRequest($request, $currentUser);
 $canManage = canManageSupportRequest($request, $currentUser);

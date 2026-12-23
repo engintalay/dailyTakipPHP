@@ -73,7 +73,7 @@ if (!$requestId) {
     jsonResponse(array('error' => 'TalepNo gerekli'), 400);
 }
 
-// Proje izolasyonu: talep hangi projeyse calisma oturumunu o projeye gecir.
+// Global modul: talep proje bagimsiz.
 $row = db_pdo_fetch(
     "SELECT id, project_id, reporter_id, status, title FROM support_requests WHERE id = ?",
     array($requestId)
@@ -82,7 +82,10 @@ if (!$row) {
     jsonResponse(array('error' => 'Talep bulunamadi'), 404);
 }
 
-$_SESSION['project_id'] = (int)$row['project_id'];
+// Bilgi amacli: talep bir projeye bagliysa oturumu eslestir (mevcut veri uyumu).
+if (isset($row['project_id']) && $row['project_id'] !== null && $row['project_id'] !== '') {
+    $_SESSION['project_id'] = (int)$row['project_id'];
+}
 $authorId = agent_support_author_id($row);
 if ($authorId !== '') $_SESSION['user_id'] = $authorId;
 

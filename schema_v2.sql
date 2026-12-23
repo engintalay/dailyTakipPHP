@@ -253,7 +253,7 @@ CREATE INDEX idx_evaluations_period ON evaluations(period_id);
 -- ============================================
 CREATE TABLE support_requests (
     id VARCHAR(50) PRIMARY KEY,
-    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
     type VARCHAR(20) NOT NULL DEFAULT 'BUG' CHECK (type IN ('BUG', 'FEATURE', 'IMPROVEMENT', 'SUPPORT')),
     title VARCHAR(255) NOT NULL,
     module VARCHAR(100) NOT NULL DEFAULT '',
@@ -279,7 +279,7 @@ CREATE TABLE support_requests (
 
 CREATE TABLE support_request_comments (
     id VARCHAR(50) PRIMARY KEY,
-    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
     request_id VARCHAR(50) NOT NULL REFERENCES support_requests(id) ON DELETE CASCADE,
     user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     comment_type VARCHAR(20) NOT NULL DEFAULT 'COMMENT' CHECK (comment_type IN ('COMMENT', 'CREATED', 'STATUS', 'ASSIGNEE', 'PRIORITY', 'DUE_DATE')),
@@ -289,7 +289,7 @@ CREATE TABLE support_request_comments (
 
 CREATE TABLE support_request_attachments (
     id VARCHAR(50) PRIMARY KEY,
-    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
     request_id VARCHAR(50) NOT NULL REFERENCES support_requests(id) ON DELETE CASCADE,
     file_name VARCHAR(255) NOT NULL,
     file_path VARCHAR(500) NOT NULL,

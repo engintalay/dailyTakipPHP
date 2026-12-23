@@ -164,6 +164,23 @@ function _pdo_current_role() {
     return $cached;
 }
 
+function getAllUsersGlobal($activeOnly = true) {
+    $users = db_pdo_get_all_users($activeOnly);
+
+    // SUPER_ADMIN hesaplarini yalnizca SUPER_ADMIN gorebilir.
+    if (!empty($_SESSION['user_id'])) {
+        if (_pdo_current_role() !== 'SUPER_ADMIN') {
+            $visible = array();
+            foreach ($users as $u) {
+                if (!empty($u['global_role']) && $u['global_role'] === 'SUPER_ADMIN') continue;
+                $visible[] = $u;
+            }
+            $users = $visible;
+        }
+    }
+    return $users;
+}
+
 function getAllUsers($activeOnly = true) {
     $users = db_pdo_get_project_users($activeOnly);
 
