@@ -346,17 +346,24 @@ include __DIR__ . '/../includes/header.php';
         <div class="space-y-3">
             <?php foreach ($comments as $c):
                 $isSystem = !empty($c['comment_type']) && $c['comment_type'] !== 'COMMENT';
+                $commentText = isset($c['comment']) ? (string)$c['comment'] : '';
+                $isAgent = (strpos($commentText, '(Agent API)') !== false) || (strpos($commentText, '(AI Coding Agent)') !== false) || (strpos($commentText, 'AI Coding Agent') !== false);
+                $displayName = $isAgent ? 'AI Coding Agent' : (isset($c['user_name']) ? $c['user_name'] : '');
+                $avatarChar = $isAgent ? 'AI' : (function_exists('mb_substr') ? mb_substr($displayName, 0, 1, 'UTF-8') : substr($displayName, 0, 1));
             ?>
             <div class="flex gap-3">
-                <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 <?php echo $isSystem ? 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'; ?>">
-                    <?php echo $isSystem ? '⚙' : escapeHtml(function_exists('mb_substr') ? mb_substr($c['user_name'], 0, 1, 'UTF-8') : substr($c['user_name'], 0, 1)); ?>
+                <div class="w-8 h-8 rounded-full flex items-center justify-center <?php echo $isAgent ? 'text-[10px]' : 'text-xs'; ?> font-semibold shrink-0 <?php echo $isAgent ? 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300' : ($isSystem ? 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'); ?>">
+                    <?php echo ($isSystem && !$isAgent) ? '⚙' : escapeHtml($avatarChar); ?>
                 </div>
-                <div class="flex-1 min-w-0 rounded-lg p-3 <?php echo $isSystem ? 'bg-gray-50 dark:bg-gray-700/30 border border-gray-200 dark:border-gray-700' : 'bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40'; ?>">
+                <div class="flex-1 min-w-0 rounded-lg p-3 <?php echo $isAgent ? 'bg-violet-50 dark:bg-violet-900/10 border border-violet-100 dark:border-violet-900/30' : ($isSystem ? 'bg-gray-50 dark:bg-gray-700/30 border border-gray-200 dark:border-gray-700' : 'bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40'); ?>">
                     <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
-                        <span class="font-medium text-gray-700 dark:text-gray-200"><?php echo escapeHtml($c['user_name']); ?></span>
+                        <span class="flex items-center gap-2">
+                            <span class="font-medium text-gray-700 dark:text-gray-200"><?php echo escapeHtml($displayName); ?></span>
+                            <?php if ($isAgent): ?><span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300">Otomasyon</span><?php endif; ?>
+                        </span>
                         <span><?php echo escapeHtml(formatDateTime($c['created_at'])); ?></span>
                     </div>
-                    <div class="text-sm mt-1 whitespace-pre-wrap break-words"><?php echo escapeHtml($c['comment']); ?></div>
+                    <div class="text-sm mt-1 whitespace-pre-wrap break-words"><?php echo escapeHtml($commentText); ?></div>
                 </div>
             </div>
             <?php endforeach; ?>
