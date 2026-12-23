@@ -69,6 +69,31 @@ if ($action === 'ping') {
     jsonResponse(array('success' => true, 'service' => 'agent-support', 'time' => date('Y-m-d H:i:s')));
 }
 
+if ($action === 'list') {
+    $filters = array();
+    $status = isset($_GET['status']) ? $_GET['status'] : (isset($input['status']) ? $input['status'] : '');
+    $openOnly = isset($_GET['open']) ? $_GET['open'] : (isset($input['open']) ? $input['open'] : '');
+    if ($status !== '') $filters['status'] = $status;
+    if ($openOnly !== '' && $openOnly !== '0' && $openOnly !== false) $filters['open_only'] = true;
+    $requests = getSupportRequests($filters);
+    $out = array();
+    foreach ($requests as $r) {
+        $out[] = array(
+            'id' => $r['id'],
+            'type' => $r['type'],
+            'status' => $r['status'],
+            'priority' => $r['priority'],
+            'title' => $r['title'],
+            'module' => isset($r['module']) ? $r['module'] : '',
+            'reporter_name' => isset($r['reporter_name']) ? $r['reporter_name'] : '',
+            'assignee_name' => isset($r['assignee_name']) ? $r['assignee_name'] : '',
+            'created_at' => isset($r['created_at']) ? $r['created_at'] : '',
+            'updated_at' => isset($r['updated_at']) ? $r['updated_at'] : '',
+        );
+    }
+    jsonResponse(array('success' => true, 'count' => count($out), 'requests' => $out));
+}
+
 if (!$requestId) {
     jsonResponse(array('error' => 'TalepNo gerekli'), 400);
 }
