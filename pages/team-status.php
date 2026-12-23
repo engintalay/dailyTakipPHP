@@ -7,6 +7,7 @@ require_once __DIR__ . '/../includes/models.php';
 
 $currentUser = requireLogin();
 $isAdmin = isAdmin($currentUser);
+$effectiveUserId = getEffectiveUserId();
 
 // Get all active users
 $users = getAllUsers(true);
@@ -152,8 +153,16 @@ $currentPath = 'pages/team-status.php';
             </thead>
             <tbody>
                 <?php foreach ($users as $u): ?>
-                <tr class="border-t border-gray-200 dark:border-gray-700">
-                    <td class="p-2 font-medium sticky left-0 bg-white dark:bg-gray-800 z-10"><?php echo escapeHtml($u['name']); ?></td>
+                <?php $isSelf = ($u['id'] === $effectiveUserId); ?>
+                <tr class="border-t border-gray-200 dark:border-gray-700 <?php echo $isSelf ? 'bg-blue-50/70 dark:bg-blue-950/30 ring-2 ring-blue-400 ring-inset dark:ring-blue-500' : ''; ?>">
+                    <td class="p-2 sticky left-0 z-10 <?php echo $isSelf
+                        ? 'bg-blue-100 text-blue-900 font-bold border-l-4 border-l-blue-600 dark:bg-blue-900/70 dark:text-blue-100'
+                        : 'bg-white font-medium dark:bg-gray-800'; ?>">
+                        <?php echo escapeHtml($u['name']); ?>
+                        <?php if ($isSelf): ?>
+                            <span class="ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-blue-600 text-white align-middle">Sen</span>
+                        <?php endif; ?>
+                    </td>
                     <?php for ($day = 1; $day <= $daysInMonth; $day++):
                         $dateStr = sprintf('%s-%02d-%02d', $year, $month, $day);
                         $statusKey = $u['id'] . '-' . $dateStr;
@@ -217,6 +226,7 @@ $currentPath = 'pages/team-status.php';
         <span>🌴 İzin</span>
         <span>🤒 Hasta</span>
         <span class="text-gray-400">- Boş</span>
+        <span class="px-2 py-1 rounded bg-blue-100 text-blue-900 font-semibold dark:bg-blue-900/70 dark:text-blue-100">Sen (geçerli kullanıcı)</span>
     </div>
 </div>
 
