@@ -30,9 +30,12 @@ $statuses = getDailyStatuses(array(
     'end_date' => $monthEnd
 ));
 
+$statusRowMap = array();
 $statusMap = array();
 foreach ($statuses as $s) {
-    $statusMap[$s['user_id'] . '-' . $s['date']] = $s['type'];
+    $key = $s['user_id'] . '-' . $s['date'];
+    $statusRowMap[$key] = $s;
+    $statusMap[$key] = $s['type'];
 }
 
 // Tatil boyamasi icin: resmi tatiller (tam gun / yarim gun)
@@ -53,6 +56,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             // Verify admin or own status
             if (!$isAdmin && $userId !== getEffectiveUserId()) {
                 jsonResponse(array('error' => 'Unauthorized'), 403);
+            }
+
+            if (isset($_POST['type'])) {
+                $type = $_POST['type'];
+                if ($type === '') {
+                    deleteDailyStatus($userId, $dateStr);
+                    jsonResponse(array('success' => true));
+                }
+                $secondaryType = isset($_POST['secondary_type']) ? $_POST['secondary_type'] : '';
+                $leaveType = isset($_POST['leave_type']) ? $_POST['leave_type'] : '';
+                $note = isset($_POST['note']) ? $_POST['note'] : '';
+                $allowNonWorkday = !empty($_POST['allow_non_workday']);
+                $result = setDailyStatus($userId, $dateStr, $type, $note, array(
+                    'allow_non_workday' => $allowNonWorkday,
+                    'secondary_type' => $secondaryType,
+                    'leave_type' => $leaveType,
+                ));
+                if (isset($result['error'])) jsonResponse(array('error' => $result['error']), 400);
+                jsonResponse(array('success' => true));
             }
 
             $order = array(STATUS_OFFICE, STATUS_REMOTE, STATUS_LEAVE, STATUS_SICK);
@@ -134,7 +156,10 @@ $currentPath = 'pages/team-status.php';
                     <td class="p-2 font-medium sticky left-0 bg-white dark:bg-gray-800 z-10"><?php echo escapeHtml($u['name']); ?></td>
                     <?php for ($day = 1; $day <= $daysInMonth; $day++):
                         $dateStr = sprintf('%s-%02d-%02d', $year, $month, $day);
-                        $status = isset($statusMap[$u['id'] . '-' . $dateStr]) ? $statusMap[$u['id'] . '-' . $dateStr] : null;
+                        $statusKey = $u['id'] . '-' . $dateStr;
+                        $status = isset($statusMap[$statusKey]) ? $statusMap[$statusKey] : null;
+                        $cellRow = isset($statusRowMap[$statusKey]) ? $statusRowMap[$statusKey] : null;
+                        $cellDisplay = getDailyStatusDisplay($cellRow ? $cellRow : '');
                         $dow = (int)date('w', mktime(0, 0, 0, $month, $day, $year));
                         $isWeekend = $dow === 0 || $dow === 6;
                         $isToday = $dateStr === $today;
@@ -155,7 +180,10 @@ $currentPath = 'pages/team-status.php';
                         }
                     ?>
                     <td onclick="cycleStatus('<?php echo $u['id']; ?>', '<?php echo $dateStr; ?>', '<?php echo $status ?: ''; ?>')"
-                        <?php if ($cellTitle !== ''): ?>title="<?php echo escapeHtml($cellTitle); ?>"<?php endif; ?>
+                        oncontextmenu="return openTeamStatusContextMenu(event, '<?php echo $u['id']; ?>', '<?php echo $dateStr; ?>', '<?php echo escapeHtml($status ? $status : ''); ?>')"
+                        data-secondary="<?php echo escapeHtml($cellDisplay['secondary_type']); ?>"
+                        data-leave-type="<?php echo escapeHtml($cellDisplay['leave_type']); ?>"
+                        title="<?php echo escapeHtml($cellTitle . ($status ? ' · ' . $cellDisplay['label'] : '')); ?>"
                         class="text-center p-1 border-l border-gray-200 dark:border-gray-700 cursor-pointer transition-colors hover:ring-2 hover:ring-blue-500 hover:ring-inset <?php
                             echo $paint;
                             echo $isToday ? ' ring-2 ring-blue-500 ring-inset dark:ring-blue-400' : '';
@@ -163,7 +191,7 @@ $currentPath = 'pages/team-status.php';
                         <?php if ($holiday && !$status): ?>
                             <span class="text-sm"><?php echo $isHalfDay ? '🕐' : '🎉'; ?></span>
                         <?php elseif ($status): ?>
-                            <span class="text-sm"><?php echo getStatusEmoji($status); ?></span>
+                            <span class="text-sm"><?php echo escapeHtml($cellDisplay['emoji']); ?></span>
                         <?php else: ?>
                             <span class="text-gray-400">-</span>
                         <?php endif; ?>
@@ -173,6 +201,11 @@ $currentPath = 'pages/team-status.php';
                 <?php endforeach; ?>
             </tbody>
         </table>
+    </div>
+
+    <div id="teamStatusContextMenu" class="hidden fixed z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl p-3 text-xs w-[240px]">
+        <div id="teamStatusContextTitle" class="font-semibold text-gray-700 dark:text-gray-200 mb-2">Durum seçenekleri</div>
+        <div id="teamStatusContextBody" class="space-y-1"></div>
     </div>
 
     <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
@@ -188,6 +221,42 @@ $currentPath = 'pages/team-status.php';
 </div>
 
 <script>
+const TEAM_STATUS_LABELS = {
+    '': 'Boş',
+    'OFFICE': '🏢 Ofiste',
+    'REMOTE': '🏠 Remote',
+    'LEAVE': '🌴 İzinli',
+    'SICK': '🤒 Hasta'
+};
+const TEAM_LEAVE_TYPE_LABELS = <?php echo json_encode(getLeaveTypeLabels(), JSON_UNESCAPED_UNICODE); ?>;
+const TEAM_CSRF_TOKEN = '<?php echo $csrfToken; ?>';
+
+function teamPostStatus(userId, dateStr, type, secondaryType, leaveType, allowNonWorkday) {
+    const formData = new FormData();
+    formData.append('action', 'cycle_status');
+    formData.append('csrf_token', TEAM_CSRF_TOKEN);
+    formData.append('user_id', userId);
+    formData.append('date', dateStr);
+    formData.append('current_type', type || '');
+    formData.append('type', type || '');
+    formData.append('secondary_type', secondaryType || '');
+    formData.append('leave_type', leaveType || '');
+    if (allowNonWorkday) formData.append('allow_non_workday', '1');
+
+    return fetch('<?php echo APP_URL; ?>pages/team-status.php', {
+        method: 'POST',
+        body: formData
+    }).then(function(r) { return r.json(); }).then(function(result) {
+        if (result.success) {
+            window.location.reload();
+        } else {
+            alert('Hata: ' + (result.error || 'Bilinmeyen hata'));
+        }
+    }).catch(function(e) {
+        alert('İstek başarısız: ' + e.message);
+    });
+}
+
 async function cycleStatus(userId, dateStr, currentType) {
     const order = ['OFFICE', 'REMOTE', 'LEAVE', 'SICK'];
     const currentIdx = order.indexOf(currentType);
@@ -203,7 +272,7 @@ async function cycleStatus(userId, dateStr, currentType) {
 
     const formData = new FormData();
     formData.append('action', 'cycle_status');
-    formData.append('csrf_token', '<?php echo $csrfToken; ?>');
+    formData.append('csrf_token', TEAM_CSRF_TOKEN);
     formData.append('user_id', userId);
     formData.append('date', dateStr);
     formData.append('current_type', currentType);
@@ -227,6 +296,90 @@ async function cycleStatus(userId, dateStr, currentType) {
         alert('İstek başarısız: ' + e.message);
     }
 }
+
+let teamCtx = { userId: '', date: '', primary: '', secondary: '' };
+
+function closeTeamStatusContextMenu() {
+    const menu = document.getElementById('teamStatusContextMenu');
+    if (menu) menu.classList.add('hidden');
+}
+
+function openTeamStatusContextMenu(e, userId, dateStr, primaryType) {
+    e.preventDefault();
+    const cell = e.currentTarget;
+    const currentSecondary = (cell && cell.getAttribute) ? (cell.getAttribute('data-secondary') || '') : '';
+    const currentLeave = (cell && cell.getAttribute) ? (cell.getAttribute('data-leave-type') || '') : '';
+    teamCtx = { userId: userId, date: dateStr, primary: primaryType || 'OFFICE', secondary: currentSecondary };
+
+    const menu = document.getElementById('teamStatusContextMenu');
+    const body = document.getElementById('teamStatusContextBody');
+    const title = document.getElementById('teamStatusContextTitle');
+    title.textContent = dateStr + ' · ' + (TEAM_STATUS_LABELS[teamCtx.primary] || teamCtx.primary);
+
+    let html = '<div class="font-semibold text-gray-700 dark:text-gray-200 mb-1">2. giriş ekle / düzenle</div>';
+    html += '<div class="flex flex-wrap gap-1 mb-2">';
+    ['', 'OFFICE', 'REMOTE', 'LEAVE', 'SICK'].forEach(function(sec) {
+        if (sec === teamCtx.primary) return;
+        const active = (currentSecondary === sec) ? 'bg-violet-600 text-white border-violet-600' : 'border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700';
+        html += '<button type="button" data-sec="' + sec + '" class="sec-btn px-2 py-1 rounded border text-xs ' + active + '" onclick="chooseTeamSecondary(\'' + sec + '\')">' + (TEAM_STATUS_LABELS[sec] || 'Yok') + '</button>';
+    });
+    html += '</div>';
+
+    html += '<div id="teamLeaveTypeRow" class="' + ((currentSecondary === 'LEAVE' || teamCtx.primary === 'LEAVE') ? '' : 'hidden') + ' mb-2">';
+    html += '<label class="block text-[11px] text-gray-500 mb-1">İzin türü</label>';
+    html += '<select id="teamCtxLeaveType" class="w-full px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700">';
+    html += '<option value="">Belirtilmedi</option>';
+    Object.keys(TEAM_LEAVE_TYPE_LABELS).forEach(function(key) {
+        html += '<option value="' + key + '"' + (currentLeave === key ? ' selected' : '') + '>' + TEAM_LEAVE_TYPE_LABELS[key] + '</option>';
+    });
+    html += '</select></div>';
+
+    html += '<label class="flex items-center gap-1.5 text-[11px] text-gray-500 mb-2 cursor-pointer">';
+    html += '<input type="checkbox" id="teamCtxAllowNonWorkday" class="rounded"> Hafta sonu / tatil gününe izin ver';
+    html += '</label>';
+
+    html += '<div class="flex gap-1">';
+    html += '<button type="button" class="flex-1 px-2 py-1 rounded bg-blue-600 text-white hover:bg-blue-700" onclick="saveTeamStatusContext()">Kaydet</button>';
+    html += '<button type="button" class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700" onclick="closeTeamStatusContextMenu()">Kapat</button>';
+    html += '</div>';
+
+    body.innerHTML = html;
+    menu.classList.remove('hidden');
+    menu.style.left = Math.min(e.clientX, window.innerWidth - 260) + 'px';
+    menu.style.top = Math.min(e.clientY, window.innerHeight - 300) + 'px';
+    return false;
+}
+
+function chooseTeamSecondary(sec) {
+    teamCtx.secondary = sec;
+    const row = document.getElementById('teamLeaveTypeRow');
+    if (row) row.classList.toggle('hidden', !(sec === 'LEAVE' || teamCtx.primary === 'LEAVE'));
+    const activeColor = 'sec-btn px-2 py-1 rounded border text-xs bg-violet-600 text-white border-violet-600';
+    const idleColor = 'sec-btn px-2 py-1 rounded border text-xs border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700';
+    Array.prototype.forEach.call(document.querySelectorAll('#teamStatusContextBody .sec-btn'), function(b) {
+        b.className = (b.getAttribute('data-sec') === sec) ? activeColor : idleColor;
+    });
+}
+
+function saveTeamStatusContext() {
+    const leaveSel = document.getElementById('teamCtxLeaveType');
+    const allowEl = document.getElementById('teamCtxAllowNonWorkday');
+    closeTeamStatusContextMenu();
+    teamPostStatus(
+        teamCtx.userId,
+        teamCtx.date,
+        teamCtx.primary,
+        teamCtx.secondary,
+        leaveSel ? leaveSel.value : '',
+        allowEl ? allowEl.checked : false
+    );
+}
+
+document.addEventListener('click', function(e) {
+    const menu = document.getElementById('teamStatusContextMenu');
+    if (!menu || menu.classList.contains('hidden')) return;
+    if (!menu.contains(e.target)) closeTeamStatusContextMenu();
+});
 </script>
 
 <?php include __DIR__ . '/../includes/footer.php'; ?>

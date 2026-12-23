@@ -17,7 +17,7 @@ $targetUserId = isset($_GET['userId']) ? $_GET['userId'] : '';
 $selectedDate = isset($_GET['date']) ? $_GET['date'] : date('Y-m-d');
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $selectedDate)) $selectedDate = date('Y-m-d');
 
-// Get current user's status for today
+// Get current user's status for selected date
 $status = getDailyStatusByUserAndDate($effectiveUserId, $selectedDate);
 
 // Check for missing status warnings
@@ -54,9 +54,24 @@ $monthStatuses = getDailyStatuses(array(
     'end_date' => $monthEnd
 ));
 
+$statusRowMap = array();
 $statusMap = array();
 foreach ($monthStatuses as $s) {
+    $statusRowMap[$s['date']] = $s;
     $statusMap[$s['date']] = $s['type'];
+}
+if ($status && !isset($statusRowMap[$selectedDate])) {
+    $statusRowMap[$selectedDate] = $status;
+    $statusMap[$selectedDate] = $status['type'];
+}
+$statusJsData = array();
+foreach ($statusRowMap as $dateKey => $row) {
+    $statusJsData[$dateKey] = array(
+        'type' => $row['type'],
+        'secondary_type' => isset($row['secondary_type']) ? $row['secondary_type'] : '',
+        'leave_type' => isset($row['leave_type']) ? $row['leave_type'] : '',
+        'note' => isset($row['note']) ? $row['note'] : '',
+    );
 }
 
 // Takvim boyamasi icin: hafta sonu + resmi tatiller (tam gun / yarim gun)
@@ -70,12 +85,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $csrf = isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '';
     if (verifyCsrfToken($csrf)) {
         if ($_POST['action'] === 'set_status') {
-            $type = $_POST['type'];
+            $type = isset($_POST['type']) ? $_POST['type'] : '';
+            if ($type === '' && !empty($_POST['delete_if_empty'])) {
+                $date = isset($_POST['date']) ? $_POST['date'] : $selectedDate;
+                $userId = $isAdmin && !empty($_POST['user_id']) ? $_POST['user_id'] : $effectiveUserId;
+                deleteDailyStatus($userId, $date);
+                flash('success', 'Durum silindi');
+                header('Location: ' . APP_URL . 'pages/status.php?date=' . $date . ($isAdmin && $userId ? '&userId=' . $userId : ''));
+                exit;
+            }
             $note = isset($_POST['note']) ? $_POST['note'] : '';
             $date = isset($_POST['date']) ? $_POST['date'] : $selectedDate;
             $userId = $isAdmin && !empty($_POST['user_id']) ? $_POST['user_id'] : $effectiveUserId;
             $allowNonWorkday = !empty($_POST['allow_non_workday']);
-            $options = array('allow_non_workday' => $allowNonWorkday);
+            $secondaryType = isset($_POST['secondary_type']) ? $_POST['secondary_type'] : '';
+            $leaveType = isset($_POST['leave_type']) ? $_POST['leave_type'] : '';
+            $options = array(
+                'allow_non_workday' => $allowNonWorkday,
+                'secondary_type' => $secondaryType,
+                'leave_type' => $leaveType,
+            );
 
             if (!empty($_POST['range_end'])) {
                 $result = setDailyStatusRange($userId, $date, $_POST['range_end'], $type, $note, $options);
@@ -213,10 +242,12 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
 
             <?php
             $statusHere = isset($statusMap[$selectedDate]) ? $statusMap[$selectedDate] : null;
+            $statusHereRow = isset($statusRowMap[$selectedDate]) ? $statusRowMap[$selectedDate] : $status;
+            $statusDisplay = getDailyStatusDisplay($statusHereRow ? $statusHereRow : '');
             if ($statusHere && $selectedDate !== date('Y-m-d')): ?>
             <div class="mb-2 text-xs text-gray-500">
                 Mevcut: <span class="font-medium px-1.5 py-0.5 rounded-full <?php echo getStatusColorClass($statusHere); ?>">
-                    <?php echo getStatusEmoji($statusHere); ?> <?php echo getStatusLabel($statusHere); ?>
+                    <?php echo escapeHtml($statusDisplay['emoji']); ?> <?php echo escapeHtml($statusDisplay['label']); ?>
                 </span>
             </div>
             <?php endif; ?>
@@ -234,6 +265,7 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
                     $active = ($statusHere === $type) ? 'border-2 scale-105 shadow-md' : 'border-gray-300 dark:border-gray-600 hover:border-gray-400';
                 ?>
                 <button type="button" onclick="setStatus('<?php echo $type; ?>')"
+                        oncontextmenu="return openStatusContextMenu(event, '<?php echo $type; ?>', document.getElementById('selectedDate').value, true)"
                         class="p-2 rounded-lg border-2 text-center transition-all <?php echo $opt['color'] . ' ' . $active; ?>">
                     <div class="text-xs"><?php echo $opt['label']; ?></div>
                 </button>
@@ -248,6 +280,8 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
                        placeholder="Not ekle...">
             </div>
 
+            <p class="mt-2 text-[11px] text-gray-400">İpucu: Hücrelere veya durum butonlarına sağ tıklayarak 2. giriş ve izin türü ekleyebilirsiniz.</p>
+
             <label class="mt-2 inline-flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
                 <input type="checkbox" name="allow_non_workday" id="allowNonWorkday" value="1" class="mt-0.5 rounded border-gray-300 dark:border-gray-600">
                 <span>
@@ -261,6 +295,11 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
     </div>
 
     <!-- Calendar -->
+    <div id="statusContextMenu" class="hidden fixed z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl p-3 text-xs w-[240px]">
+        <div id="statusContextTitle" class="font-semibold text-gray-700 dark:text-gray-200 mb-2">Durum seçenekleri</div>
+        <div id="statusContextBody" class="space-y-1"></div>
+    </div>
+
     <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3">
         <div class="flex items-center justify-between mb-1">
             <h2 class="text-xs font-semibold">Takvim — <?php echo escapeHtml($label); ?></h2>
@@ -285,6 +324,8 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
                 $isToday = $dateStr === date('Y-m-d');
                 $isSelected = $dateStr === $selectedDate;
                 $status = isset($statusMap[$dateStr]) ? $statusMap[$dateStr] : null;
+                $cellRow = isset($statusRowMap[$dateStr]) ? $statusRowMap[$dateStr] : null;
+                $cellDisplay = getDailyStatusDisplay($cellRow ? $cellRow : '');
                 $dow = (int)date('w', mktime(0, 0, 0, $month, $day, $year));
                 $isWeekend = ($dow === 0 || $dow === 6);
                 $holiday = isset($holidayMap[$dateStr]) ? $holidayMap[$dateStr] : null;
@@ -304,19 +345,20 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
                     $paint = 'border-gray-300 dark:border-gray-600 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700';
                 }
             ?>
-            <button type="button" onclick="setDateAndCycle('<?php echo $dateStr; ?>')"
-                    title="<?php echo $holidayName !== '' ? escapeHtml($holidayName . ($isHalfDay ? ' (yarım gün)' : '')) : ($isWeekend ? 'Hafta sonu' : ''); ?>"
+            <button type="button" onclick="setDateAndCycle('<?php echo $dateStr; ?>', '<?php echo escapeHtml($status ? $status : ''); ?>')"
+                    oncontextmenu="return openStatusContextMenu(event, '<?php echo escapeHtml($status ? $status : ''); ?>', '<?php echo $dateStr; ?>')"
+                    data-status="<?php echo escapeHtml($status ? $status : ''); ?>"
+                    data-secondary="<?php echo escapeHtml($cellDisplay['secondary_type']); ?>"
+                    data-leave-type="<?php echo escapeHtml($cellDisplay['leave_type']); ?>"
+                    title="<?php echo escapeHtml(($holidayName !== '' ? $holidayName . ($isHalfDay ? ' (yarım gün)' : '') : ($isWeekend ? 'Hafta sonu' : '')) . ($status ? ' · ' . $cellDisplay['label'] : '')); ?>"
                     class="text-center text-[10px] border transition-all py-1 rounded-sm <?php
                         echo $paint;
                         if ($isSelected) echo ' ring-1 ring-blue-500 border-blue-500';
                         elseif ($isToday) echo ' ring-1 ring-blue-400';
                     ?>">
                 <div class="font-medium leading-tight"><?php echo $day; ?></div>
-                <?php if ($holiday): ?><div class="leading-tight"><?php echo $isHalfDay ? '🕐' : '🎉'; ?></div>
-                <?php elseif ($status === STATUS_OFFICE): ?><div class="leading-tight">🏢</div>
-                <?php elseif ($status === STATUS_REMOTE): ?><div class="leading-tight">🏠</div>
-                <?php elseif ($status === STATUS_LEAVE): ?><div class="leading-tight">🌴</div>
-                <?php elseif ($status === STATUS_SICK): ?><div class="leading-tight">🤒</div><?php endif; ?>
+                <?php if ($holiday && !$status): ?><div class="leading-tight"><?php echo $isHalfDay ? '🕐' : '🎉'; ?></div>
+                <?php elseif ($status): ?><div class="leading-tight"><?php echo escapeHtml($cellDisplay['emoji']); ?></div><?php endif; ?>
             </button>
             <?php endfor; ?>
         </div>
@@ -331,6 +373,18 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
 </div>
 
 <script>
+const STATUS_LABELS = {
+    '': 'Boş',
+    'OFFICE': '🏢 Ofiste',
+    'REMOTE': '🏠 Remote',
+    'LEAVE': '🌴 İzinli',
+    'SICK': '🤒 Hasta'
+};
+const LEAVE_TYPE_LABELS = <?php echo json_encode(getLeaveTypeLabels(), JSON_UNESCAPED_UNICODE); ?>;
+const STATUS_ROWS = <?php echo json_encode($statusJsData, JSON_UNESCAPED_UNICODE); ?>;
+const CSRF_TOKEN = '<?php echo $csrfToken; ?>';
+const FORM_USER_ID = '<?php echo $isAdmin && $targetUserId ? escapeHtml($targetUserId) : ''; ?>';
+
 document.getElementById('rangeMode').addEventListener('change', function() {
     const endDiv = document.getElementById('rangeEndDiv');
     const display = document.getElementById('rangeDisplay');
@@ -342,49 +396,60 @@ document.getElementById('rangeMode').addEventListener('change', function() {
     }
 });
 
-function setStatus(type) {
-    const form = document.getElementById('statusForm');
-    const inputs = form.querySelectorAll('[name="type"]');
-    inputs.forEach(i => i.remove());
+function getStatusRow(dateStr) {
+    return STATUS_ROWS[dateStr] || { type: '', secondary_type: '', leave_type: '', note: '' };
+}
 
+function makeHidden(name, value) {
     const input = document.createElement('input');
     input.type = 'hidden';
-    input.name = 'type';
-    input.value = type;
-    form.appendChild(input);
+    input.name = name;
+    input.value = value == null ? '' : value;
+    return input;
+}
 
+function submitStatus(dateStr, type, secondaryType, leaveType, note, allowNonWorkday, deleteIfEmpty) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.appendChild(makeHidden('action', 'set_status'));
+    form.appendChild(makeHidden('csrf_token', CSRF_TOKEN));
+    form.appendChild(makeHidden('date', dateStr));
+    if (FORM_USER_ID) form.appendChild(makeHidden('user_id', FORM_USER_ID));
+    form.appendChild(makeHidden('type', type || ''));
+    form.appendChild(makeHidden('secondary_type', secondaryType || ''));
+    form.appendChild(makeHidden('leave_type', leaveType || ''));
+    form.appendChild(makeHidden('note', note || ''));
+    if (allowNonWorkday) form.appendChild(makeHidden('allow_non_workday', '1'));
+    if (deleteIfEmpty) form.appendChild(makeHidden('delete_if_empty', '1'));
+    document.body.appendChild(form);
     form.submit();
 }
 
-function setDateAndCycle(dateStr) {
+function setStatus(type) {
+    const dateStr = document.getElementById('selectedDate').value;
+    const row = getStatusRow(dateStr);
+    const noteEl = document.getElementById('statusNote');
+    const note = (dateStr === '<?php echo $selectedDate; ?>' && noteEl) ? noteEl.value : row.note;
+    const secondary = (type === '' || row.secondary_type === type) ? '' : row.secondary_type;
+    const leave = (secondary === 'LEAVE' || type === 'LEAVE') ? row.leave_type : '';
+    const allowEl = document.getElementById('allowNonWorkday');
+    submitStatus(dateStr, type, secondary, leave, note, allowEl ? allowEl.checked : false, type === '');
+}
+
+function setDateAndCycle(dateStr, currentStatus) {
     document.getElementById('selectedDate').value = dateStr;
-    // Find current status for this date
-    const buttons = document.querySelectorAll('button[onclick^="setDateAndCycle"]');
-    let currentStatus = null;
-    buttons.forEach(b => {
-        if (b.onclick.toString().includes(dateStr)) {
-            const statusDiv = b.querySelector('div:last-child');
-            if (statusDiv && statusDiv.textContent.trim()) {
-                const emoji = statusDiv.textContent.trim();
-                if (emoji === '🏢') currentStatus = 'OFFICE';
-                else if (emoji === '🏠') currentStatus = 'REMOTE';
-                else if (emoji === '🌴') currentStatus = 'LEAVE';
-                else if (emoji === '🤒') currentStatus = 'SICK';
-            }
-        }
-    });
-
     const order = ['OFFICE', 'REMOTE', 'LEAVE', 'SICK'];
-    const currentIdx = order.indexOf(currentStatus);
-
+    const currentIdx = order.indexOf(currentStatus || '');
     if (currentIdx === -1) {
         setStatus('OFFICE');
     } else if (currentIdx === order.length - 1) {
-        // Delete
         if (confirm('Bu durumu silmek istediğinize emin misiniz?')) {
             const form = document.createElement('form');
             form.method = 'POST';
-            form.innerHTML = '<input name="action" value="delete_status"><input name="csrf_token" value="<?php echo $csrfToken; ?>"><input name="date" value="' + dateStr + '"><?php echo $isAdmin && $targetUserId ? '<input name="user_id" value="' . $targetUserId . '">' : ''; ?>';
+            form.appendChild(makeHidden('action', 'delete_status'));
+            form.appendChild(makeHidden('csrf_token', CSRF_TOKEN));
+            form.appendChild(makeHidden('date', dateStr));
+            if (FORM_USER_ID) form.appendChild(makeHidden('user_id', FORM_USER_ID));
             document.body.appendChild(form);
             form.submit();
         }
@@ -392,6 +457,95 @@ function setDateAndCycle(dateStr) {
         setStatus(order[currentIdx + 1]);
     }
 }
+
+let ctxDate = '';
+let ctxPrimary = '';
+let ctxFromForm = false;
+
+function closeStatusContextMenu() {
+    const menu = document.getElementById('statusContextMenu');
+    if (menu) menu.classList.add('hidden');
+}
+
+function openStatusContextMenu(e, currentType, dateStr, fromForm) {
+    e.preventDefault();
+    ctxDate = dateStr || document.getElementById('selectedDate').value;
+    ctxFromForm = !!fromForm;
+    document.getElementById('selectedDate').value = ctxDate;
+
+    const row = getStatusRow(ctxDate);
+    ctxPrimary = currentType || row.type || 'OFFICE';
+    const currentSecondary = row.secondary_type || '';
+    const currentLeave = row.leave_type || '';
+
+    const menu = document.getElementById('statusContextMenu');
+    const body = document.getElementById('statusContextBody');
+    const title = document.getElementById('statusContextTitle');
+    title.textContent = ctxDate + ' · ' + (STATUS_LABELS[ctxPrimary] || ctxPrimary);
+
+    let html = '<div class="font-semibold text-gray-700 dark:text-gray-200 mb-1">2. giriş ekle / düzenle</div>';
+    html += '<div class="flex flex-wrap gap-1 mb-2">';
+    ['', 'OFFICE', 'REMOTE', 'LEAVE', 'SICK'].forEach(function(sec) {
+        if (sec === ctxPrimary) return;
+        const active = (currentSecondary === sec) ? 'bg-violet-600 text-white border-violet-600' : 'border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700';
+        html += '<button type="button" data-sec="' + sec + '" class="sec-btn px-2 py-1 rounded border text-xs ' + active + '" onclick="chooseSecondary(\'' + sec + '\')">' + (STATUS_LABELS[sec] || 'Yok') + '</button>';
+    });
+    html += '</div>';
+
+    html += '<div id="leaveTypeRow" class="' + ((currentSecondary === 'LEAVE' || ctxPrimary === 'LEAVE') ? '' : 'hidden') + ' mb-2">';
+    html += '<label class="block text-[11px] text-gray-500 mb-1">İzin türü</label>';
+    html += '<select id="ctxLeaveType" class="w-full px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700">';
+    html += '<option value="">Belirtilmedi</option>';
+    Object.keys(LEAVE_TYPE_LABELS).forEach(function(key) {
+        html += '<option value="' + key + '"' + (currentLeave === key ? ' selected' : '') + '>' + LEAVE_TYPE_LABELS[key] + '</option>';
+    });
+    html += '</select></div>';
+
+    html += '<label class="flex items-center gap-1.5 text-[11px] text-gray-500 mb-2 cursor-pointer">';
+    html += '<input type="checkbox" id="ctxAllowNonWorkday" class="rounded"> Hafta sonu / tatil gününe izin ver';
+    html += '</label>';
+
+    html += '<div class="flex gap-1">';
+    html += '<button type="button" class="flex-1 px-2 py-1 rounded bg-blue-600 text-white hover:bg-blue-700" onclick="saveStatusContext()">Kaydet</button>';
+    html += '<button type="button" class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700" onclick="closeStatusContextMenu()">Kapat</button>';
+    html += '</div>';
+
+    body.innerHTML = html;
+    menu.classList.remove('hidden');
+    menu.style.left = Math.min(e.clientX, window.innerWidth - 260) + 'px';
+    menu.style.top = Math.min(e.clientY, window.innerHeight - 300) + 'px';
+    menu._secondary = currentSecondary;
+    return false;
+}
+
+function chooseSecondary(sec) {
+    const menu = document.getElementById('statusContextMenu');
+    menu._secondary = sec;
+    const row = document.getElementById('leaveTypeRow');
+    if (row) row.classList.toggle('hidden', !(sec === 'LEAVE' || ctxPrimary === 'LEAVE'));
+    const activeColor = 'sec-btn px-2 py-1 rounded border text-xs bg-violet-600 text-white border-violet-600';
+    const idleColor = 'sec-btn px-2 py-1 rounded border text-xs border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700';
+    Array.prototype.forEach.call(document.querySelectorAll('#statusContextBody .sec-btn'), function(b) {
+        b.className = (b.getAttribute('data-sec') === sec) ? activeColor : idleColor;
+    });
+}
+
+function saveStatusContext() {
+    const menu = document.getElementById('statusContextMenu');
+    const secondary = menu._secondary || '';
+    const leaveSel = document.getElementById('ctxLeaveType');
+    const allowEl = document.getElementById('ctxAllowNonWorkday');
+    const noteEl = document.getElementById('statusNote');
+    const note = (ctxFromForm && noteEl) ? noteEl.value : getStatusRow(ctxDate).note;
+    closeStatusContextMenu();
+    submitStatus(ctxDate, ctxPrimary, secondary, leaveSel ? leaveSel.value : '', note, allowEl ? allowEl.checked : false, false);
+}
+
+document.addEventListener('click', function(e) {
+    const menu = document.getElementById('statusContextMenu');
+    if (!menu || menu.classList.contains('hidden')) return;
+    if (!menu.contains(e.target)) closeStatusContextMenu();
+});
 
 document.getElementById('rangeEnd').addEventListener('change', function() {
     const start = document.getElementById('selectedDate').value;

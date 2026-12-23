@@ -635,29 +635,34 @@ function db_pdo_get_daily_status_by_user_and_date($userId, $date) {
     return db_pdo_fetch($sql, array('user_id' => $userId, 'date' => $date, 'project_id' => $project_id));
 }
 
-function db_pdo_set_daily_status($userId, $date, $type, $note = '') {
+function db_pdo_set_daily_status($userId, $date, $type, $note = '', $secondaryType = null, $leaveType = null) {
     $project_id = db_pdo_get_project_id();
+    $secondaryType = ($secondaryType !== null && $secondaryType !== '') ? $secondaryType : null;
+    $leaveType = ($leaveType !== null && $leaveType !== '') ? $leaveType : null;
     
     // Check if exists
     $existing = db_pdo_get_daily_status_by_user_and_date($userId, $date);
     
     if ($existing) {
         $sql = "
-            UPDATE daily_statuses SET type = :type, note = :note
+            UPDATE daily_statuses
+            SET type = :type, note = :note, secondary_type = :secondary_type, leave_type = :leave_type
             WHERE user_id = :user_id AND date = :date AND project_id = :project_id
             RETURNING *
         ";
         return db_pdo_fetch($sql, array(
             'type' => $type,
             'note' => $note,
+            'secondary_type' => $secondaryType,
+            'leave_type' => $leaveType,
             'user_id' => $userId,
             'date' => $date,
             'project_id' => $project_id
         ));
     } else {
         $sql = "
-            INSERT INTO daily_statuses (id, user_id, date, type, note, project_id)
-            VALUES (:id, :user_id, :date, :type, :note, :project_id)
+            INSERT INTO daily_statuses (id, user_id, date, type, note, secondary_type, leave_type, project_id)
+            VALUES (:id, :user_id, :date, :type, :note, :secondary_type, :leave_type, :project_id)
             RETURNING *
         ";
         return db_pdo_fetch($sql, array(
@@ -666,6 +671,8 @@ function db_pdo_set_daily_status($userId, $date, $type, $note = '') {
             'date' => $date,
             'type' => $type,
             'note' => $note,
+            'secondary_type' => $secondaryType,
+            'leave_type' => $leaveType,
             'project_id' => $project_id
         ));
     }

@@ -147,9 +147,10 @@ $currentPath = 'index.php';
                         <span class="text-sm font-medium"><?php echo escapeHtml($user['name']); ?></span>
                     </div>
                     <?php if ($status): ?>
+                    <?php $statusDisplay = getDailyStatusDisplay($status); ?>
                     <span class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium <?php echo getStatusColorClass($status['type']); ?>">
-                        <?php echo getStatusEmoji($status['type']); ?>
-                        <?php echo getStatusLabel($status['type']); ?>
+                        <?php echo escapeHtml($statusDisplay['emoji']); ?>
+                        <?php echo escapeHtml($statusDisplay['label']); ?>
                     </span>
                     <?php else: ?>
                     <span class="text-xs text-gray-500 dark:text-gray-400">Belirtilmemiş</span>

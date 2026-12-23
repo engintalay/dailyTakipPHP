@@ -64,7 +64,11 @@ if ($method === 'GET') {
         }
 
         $allowNonWorkday = !empty($input['allow_non_workday']);
-        $options = array('allow_non_workday' => $allowNonWorkday);
+        $options = array(
+            'allow_non_workday' => $allowNonWorkday,
+            'secondary_type' => isset($input['secondary_type']) ? $input['secondary_type'] : '',
+            'leave_type' => isset($input['leave_type']) ? $input['leave_type'] : '',
+        );
 
         if ($rangeEnd) {
             $result = setDailyStatusRange($targetUserId, $date, $rangeEnd, $type, $note, $options);

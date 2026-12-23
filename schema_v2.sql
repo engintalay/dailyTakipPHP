@@ -75,6 +75,8 @@ CREATE TABLE daily_statuses (
     user_id VARCHAR(50) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     date DATE NOT NULL,
     type VARCHAR(20) NOT NULL CHECK (type IN ('OFFICE', 'REMOTE', 'LEAVE', 'HOLIDAY', 'SICK')),
+    secondary_type VARCHAR(20) DEFAULT NULL CHECK (secondary_type IS NULL OR secondary_type IN ('OFFICE', 'REMOTE', 'LEAVE', 'HOLIDAY', 'SICK')),
+    leave_type VARCHAR(30) DEFAULT NULL,
     note TEXT DEFAULT '',
     created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
 );

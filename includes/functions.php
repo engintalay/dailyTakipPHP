@@ -165,6 +165,37 @@ function getStatusColorClass($type) {
     return isset($classes[$type]) ? $classes[$type] : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400';
 }
 
+function getLeaveTypeLabels() {
+    return array(
+        'ANNUAL' => 'Yıllık izin',
+        'HOURLY' => 'Saatlik izin',
+        'EXCUSE' => 'Mazeret',
+        'SICK_REPORT' => 'Raporlu',
+        'OTHER' => 'Diğer'
+    );
+}
+
+function getLeaveTypeLabel($type) {
+    $labels = getLeaveTypeLabels();
+    return isset($labels[$type]) ? $labels[$type] : $type;
+}
+
+function getDailyStatusDisplay($row) {
+    $type = is_array($row) ? (isset($row['type']) ? $row['type'] : '') : (string)$row;
+    $secondary = (is_array($row) && !empty($row['secondary_type'])) ? $row['secondary_type'] : '';
+    $leaveType = (is_array($row) && !empty($row['leave_type'])) ? $row['leave_type'] : '';
+    $label = getStatusLabel($type);
+    $emoji = getStatusEmoji($type);
+    if ($secondary !== '') {
+        $label .= ' + ' . getStatusLabel($secondary);
+        $emoji .= getStatusEmoji($secondary);
+    }
+    if ($leaveType !== '' && ($type === 'LEAVE' || $secondary === 'LEAVE')) {
+        $label .= ' (' . getLeaveTypeLabel($leaveType) . ')';
+    }
+    return array('type' => $type, 'secondary_type' => $secondary, 'leave_type' => $leaveType, 'label' => $label, 'emoji' => $emoji);
+}
+
 function getRoleLabel($role) {
     $labels = array(
         'ADMIN' => 'Admin',

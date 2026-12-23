@@ -421,6 +421,20 @@ function setDailyStatus($userId, $date, $type, $note = '', $options = array()) {
         return array('error' => 'Geçersiz durum');
     }
 
+    $secondaryType = (is_array($options) && isset($options['secondary_type'])) ? $options['secondary_type'] : null;
+    if ($secondaryType !== null && $secondaryType !== '') {
+        if (!in_array($secondaryType, $validTypes, true) || $secondaryType === $type) {
+            $secondaryType = null;
+        }
+    } else {
+        $secondaryType = null;
+    }
+
+    $leaveType = (is_array($options) && isset($options['leave_type'])) ? trim((string)$options['leave_type']) : null;
+    $leaveType = ($leaveType !== '') ? $leaveType : null;
+    $hasLeave = ($type === 'LEAVE' || $secondaryType === 'LEAVE');
+    if (!$hasLeave) $leaveType = null;
+
     $allowNonWorkday = is_array($options) && !empty($options['allow_non_workday']);
     if (!$allowNonWorkday) {
         $reason = getNonWorkdayReason($date);
@@ -429,7 +443,7 @@ function setDailyStatus($userId, $date, $type, $note = '', $options = array()) {
         }
     }
 
-    return db_pdo_set_daily_status($userId, $date, $type, $note);
+    return db_pdo_set_daily_status($userId, $date, $type, $note, $secondaryType, $leaveType);
 }
 
 function setDailyStatusRange($userId, $startDate, $endDate, $type, $note = '', $options = array()) {
@@ -456,7 +470,9 @@ function setDailyStatusRange($userId, $startDate, $endDate, $type, $note = '', $
                 continue;
             }
         }
-        $results[] = setDailyStatus($userId, $dateStr, $type, $note, array('allow_non_workday' => true));
+        $opt2 = $options;
+        $opt2['allow_non_workday'] = true;
+        $results[] = setDailyStatus($userId, $dateStr, $type, $note, $opt2);
     }
 
     if (empty($results) && !empty($skipped)) {
