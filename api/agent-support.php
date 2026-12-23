@@ -36,15 +36,18 @@ function agent_support_text($value, $max = 5000) {
 }
 
 function agent_support_author_id($row) {
-    if (!empty($row['reporter_id'])) {
-        $reporter = getUserById($row['reporter_id']);
+    // AI Coding Agent: yorum sahibini reporter'dan secme (yanlis gorunur).
+    // Mumkunse yonetici/admin kullanici sec; yoksa reporter fallback.
+    $reporterId = !empty($row['reporter_id']) ? $row['reporter_id'] : '';
+    foreach (getAllUsers(true) as $u) {
+        if (!empty($u['id']) && $u['id'] !== $reporterId && isAdmin($u)) return $u['id'];
+    }
+    foreach (getAllUsers(true) as $u) {
+        if (!empty($u['id']) && $u['id'] !== $reporterId) return $u['id'];
+    }
+    if ($reporterId !== '') {
+        $reporter = getUserById($reporterId);
         if ($reporter && !empty($reporter['id'])) return $reporter['id'];
-    }
-    foreach (getAllUsers(true) as $u) {
-        if (isAdmin($u) && !empty($u['id'])) return $u['id'];
-    }
-    foreach (getAllUsers(true) as $u) {
-        if (!empty($u['id'])) return $u['id'];
     }
     return '';
 }
@@ -180,7 +183,7 @@ if ($action === 'update') {
         addSupportRequestComment(
             $requestId,
             $authorId,
-            'Durum: ' . getSupportStatusLabel($request['status']) . ' → ' . getSupportStatusLabel($data['status']) . ' (Agent API)',
+            'Durum: ' . getSupportStatusLabel($request['status']) . ' → ' . getSupportStatusLabel($data['status']) . ' (AI Coding Agent)',
             'STATUS'
         );
     }
