@@ -144,7 +144,34 @@ if ($isSuperAdmin) {
             </div>
 
             <!-- Navigation -->
-            <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+            <?php
+                $mgmtTeamActiveNav = (strpos($currentPath, 'admin/team.php') !== false)
+                    || (strpos($currentPath, 'admin/login-logs.php') !== false)
+                    || (strpos($currentPath, 'admin/activity-logs.php') !== false)
+                    || (strpos($currentPath, 'admin/evaluations.php') !== false)
+                    || (strpos($currentPath, 'admin/evaluation-criteria.php') !== false)
+                    || (strpos($currentPath, 'admin/evaluation-detail.php') !== false)
+                    || (strpos($currentPath, 'missing-daily-report.php') !== false)
+                    || (strpos($currentPath, 'daily-summary.php') !== false)
+                    || (strpos($currentPath, 'status-report.php') !== false);
+                $mgmtOtherActiveNav = (strpos($currentPath, 'admin/projects.php') !== false)
+                    || (strpos($currentPath, 'admin/users.php') !== false)
+                    || (strpos($currentPath, 'admin/holidays.php') !== false)
+                    || (strpos($currentPath, 'admin/jira-tasks.php') !== false)
+                    || (strpos($currentPath, 'reports.php') !== false && strpos($currentPath, 'status-report.php') === false && strpos($currentPath, 'missing-daily-report.php') === false);
+                $mainActiveNav = (!$isSuperAdmin && (
+                    parse_url($currentPath, PHP_URL_PATH) === rtrim(parse_url(APP_URL, PHP_URL_PATH), '/') . '/'
+                    || parse_url($currentPath, PHP_URL_PATH) === rtrim(parse_url(APP_URL, PHP_URL_PATH), '/') . '/index.php'
+                    || basename(parse_url($currentPath, PHP_URL_PATH)) === 'daily.php'
+                    || strpos($currentPath, 'todos.php') !== false
+                    || basename(parse_url($currentPath, PHP_URL_PATH)) === 'status.php'
+                    || strpos($currentPath, 'team-status.php') !== false
+                    || strpos($currentPath, 'oncall.php') !== false
+                    || strpos($currentPath, 'attendance.php') !== false
+                    || strpos($currentPath, 'search.php') !== false
+                )) || (strpos($currentPath, 'support') !== false);
+            ?>
+            <nav class="flex-1 p-3 space-y-1 overflow-y-auto" x-data="{ openMain: <?php echo $mainActiveNav ? 'true' : 'false'; ?>, openTeam: <?php echo $mgmtTeamActiveNav ? 'true' : 'false'; ?>, openOther: <?php echo $mgmtOtherActiveNav ? 'true' : 'false'; ?> }">
                 <?php
                     $pathOnly = parse_url($currentPath, PHP_URL_PATH);
                     $appBase = rtrim(parse_url(APP_URL, PHP_URL_PATH), '/');
@@ -159,8 +186,8 @@ if ($isSuperAdmin) {
                         || strpos($currentPath, 'search.php') !== false
                     )) || (strpos($currentPath, 'support') !== false);
                 ?>
-                <div class="space-y-1" x-data="{ openMain: <?php echo $mainActive ? 'true' : 'false'; ?> }">
-                    <button type="button" @click="openMain = !openMain"
+                <div class="space-y-1">
+                    <button type="button" @click="openMain = !openMain; if (openMain) { openTeam = false; openOther = false; }"
                             class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                         <span class="flex items-center gap-2"><span class="text-base">🧭</span> Ana Seçenekler</span>
                         <svg class="w-4 h-4 text-gray-400 transition-transform" :class="openMain ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
@@ -235,8 +262,8 @@ if ($isSuperAdmin) {
                     <p class="px-3 text-xs font-semibold uppercase text-gray-400 dark:text-gray-500">Yönetim</p>
                 </div>
 
-                <div class="space-y-1" x-data="{ openTeam: <?php echo $mgmtTeamActive ? 'true' : 'false'; ?>, openOther: <?php echo $mgmtOtherActive ? 'true' : 'false'; ?> }">
-                    <button type="button" @click="openTeam = !openTeam"
+                <div class="space-y-1">
+                    <button type="button" @click="openTeam = !openTeam; if (openTeam) { openMain = false; openOther = false; }"
                             class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                         <span class="flex items-center gap-2"><span class="text-base">👥</span> Ekip &amp; İzleme</span>
                         <svg class="w-4 h-4 text-gray-400 transition-transform" :class="openTeam ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
@@ -286,7 +313,7 @@ if ($isSuperAdmin) {
                         <?php endif; ?>
                     </div>
 
-                    <button type="button" @click="openOther = !openOther"
+                    <button type="button" @click="openOther = !openOther; if (openOther) { openMain = false; openTeam = false; }"
                             class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                         <span class="flex items-center gap-2"><span class="text-base">⚙️</span> Diğer Yönetim</span>
                         <svg class="w-4 h-4 text-gray-400 transition-transform" :class="openOther ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
@@ -421,7 +448,7 @@ if ($isSuperAdmin) {
                     </form>
                     <?php endif; ?>
                 </div>
-                <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+                <nav class="flex-1 p-3 space-y-1 overflow-y-auto" x-data="{ openMain: <?php echo $mainActiveNav ? 'true' : 'false'; ?>, openTeam: <?php echo $mgmtTeamActiveNav ? 'true' : 'false'; ?>, openOther: <?php echo $mgmtOtherActiveNav ? 'true' : 'false'; ?> }">
                     <?php
                         $pathOnly = parse_url($currentPath, PHP_URL_PATH);
                         $appBase = rtrim(parse_url(APP_URL, PHP_URL_PATH), '/');
@@ -436,8 +463,8 @@ if ($isSuperAdmin) {
                             || strpos($currentPath, 'search.php') !== false
                         )) || (strpos($currentPath, 'support') !== false);
                     ?>
-                    <div class="space-y-1" x-data="{ openMain: <?php echo $mainActive ? 'true' : 'false'; ?> }">
-                        <button type="button" @click="openMain = !openMain"
+                    <div class="space-y-1">
+                        <button type="button" @click="openMain = !openMain; if (openMain) { openTeam = false; openOther = false; }"
                                 class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
                             <span class="flex items-center gap-2"><span class="text-base">🧭</span> Ana Seçenekler</span>
                             <svg class="w-4 h-4 text-gray-400 transition-transform" :class="openMain ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
@@ -474,8 +501,8 @@ if ($isSuperAdmin) {
                             || (strpos($currentPath, 'reports.php') !== false && strpos($currentPath, 'status-report.php') === false && strpos($currentPath, 'missing-daily-report.php') === false);
                     ?>
                     <div class="pt-3 pb-1"><p class="px-3 text-xs font-semibold uppercase text-gray-400">Yönetim</p></div>
-                    <div class="space-y-1" x-data="{ openTeam: <?php echo $mgmtTeamActive ? 'true' : 'false'; ?>, openOther: <?php echo $mgmtOtherActive ? 'true' : 'false'; ?> }">
-                        <button type="button" @click="openTeam = !openTeam"
+                    <div class="space-y-1">
+                        <button type="button" @click="openTeam = !openTeam; if (openTeam) { openMain = false; openOther = false; }"
                                 class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
                             <span class="flex items-center gap-2"><span class="text-base">👥</span> Ekip &amp; İzleme</span>
                             <svg class="w-4 h-4 text-gray-400 transition-transform" :class="openTeam ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
@@ -498,7 +525,7 @@ if ($isSuperAdmin) {
                             <?php endif; ?>
                         </div>
 
-                        <button type="button" @click="openOther = !openOther"
+                        <button type="button" @click="openOther = !openOther; if (openOther) { openMain = false; openTeam = false; }"
                                 class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
                             <span class="flex items-center gap-2"><span class="text-base">⚙️</span> Diğer Yönetim</span>
                             <svg class="w-4 h-4 text-gray-400 transition-transform" :class="openOther ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
