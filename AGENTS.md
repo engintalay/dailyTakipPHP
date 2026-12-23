@@ -79,3 +79,6 @@ SUPER_ADMIN (idari)
 - PHP ile veritabanına bağlanan kodlar (`status.php`, migration, `superAdminReset.php`, veri sorguları, Sybase senkron scriptleri) burada **hata verir veya hiç bağlanmaz**.
 - Bu ortamda yalnızca `php -l` ile sözdizimi kontrolü yapılabilir. DB'ye bağlanan doğrulamalar **sunucuda** yapılmalıdır.
 - DB erişimi gerektiren testler için kullanıcıya sunucuda çalıştırılacak komutlar verilir; sonuç kullanıcıdan alınır.
+- SQL/migration çalıştırma talimatları **daima** şu biçimde verilir (bu iş özelinde `sudo -u postgres` kullanılmaz):
+  `PGPASSWORD='<DB_PASS>' psql -h 127.0.0.1 -p 5432 -U dailytakip_user -d dailytakip -f guncelleme.sql`
+  (`<DB_PASS>` → `config.php` içindeki `DB_PASS`, `guncelleme.sql` → çalıştırılacak SQL dosyası).

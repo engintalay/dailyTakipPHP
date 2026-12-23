@@ -1,6 +1,6 @@
 -- ============================================
 -- dailyTakip - Durum kaydina 2. giris ve izin turu
--- Calistirma: sudo -u postgres psql -d dailytakip -f migration_daily_status_secondary.sql
+-- Calistirma: PGPASSWORD='<DB_PASS>' psql -h 127.0.0.1 -p 5432 -U dailytakip_user -d dailytakip -f migration_daily_status_secondary.sql
 -- PostgreSQL 9.2+ uyumlu (idempotent)
 -- ============================================
 
