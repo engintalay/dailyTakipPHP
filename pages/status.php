@@ -24,12 +24,10 @@ $status = getDailyStatusByUserAndDate($effectiveUserId, $selectedDate);
 $allMissingStatus = getUsersWithMissingStatus();
 $missingStatusUsers = $isAdmin ? $allMissingStatus : array();
 $personalMissingDates = array();
-if (!$isAdmin) {
-    foreach ($allMissingStatus as $mu) {
-        if (isset($mu['user']['id']) && $mu['user']['id'] === $effectiveUserId) {
-            $personalMissingDates = $mu['missing_dates'];
-            break;
-        }
+foreach ($allMissingStatus as $mu) {
+    if (isset($mu['user']['id']) && $mu['user']['id'] === $effectiveUserId) {
+        $personalMissingDates = $mu['missing_dates'];
+        break;
     }
 }
 $todayStatus = getDailyStatusByUserAndDate($effectiveUserId, date('Y-m-d'));
@@ -88,9 +86,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $type = isset($_POST['type']) ? $_POST['type'] : '';
             if ($type === '' && !empty($_POST['delete_if_empty'])) {
                 $date = isset($_POST['date']) ? $_POST['date'] : $selectedDate;
+                $rangeEndDel = isset($_POST['range_end']) ? $_POST['range_end'] : '';
                 $userId = $isAdmin && !empty($_POST['user_id']) ? $_POST['user_id'] : $effectiveUserId;
-                deleteDailyStatus($userId, $date);
-                flash('success', 'Durum silindi');
+                $allowNonWorkdayDel = !empty($_POST['allow_non_workday']);
+                $deleted = 0;
+                $delStart = new DateTime($date);
+                $delEnd = $rangeEndDel ? new DateTime($rangeEndDel) : clone $delStart;
+                if ($delEnd < $delStart) { $tmpD = $delStart; $delStart = $delEnd; $delEnd = $tmpD; }
+                for ($d = clone $delStart; $d <= $delEnd; $d->modify('+1 day')) {
+                    $dateStrDel = $d->format('Y-m-d');
+                    if (!$allowNonWorkdayDel && getNonWorkdayReason($dateStrDel) !== '') continue;
+                    deleteDailyStatus($userId, $dateStrDel);
+                    $deleted++;
+                }
+                flash('success', 'Silindi: ' . $deleted . ' gün');
                 header('Location: ' . APP_URL . 'pages/status.php?date=' . $date . ($isAdmin && $userId ? '&userId=' . $userId : ''));
                 exit;
             }
@@ -141,61 +150,13 @@ $currentPath = 'pages/status.php';
 ?>
 <?php include __DIR__ . '/../includes/header.php'; ?>
 
-<div class="space-y-6">
-    <h1 class="text-2xl font-bold">Durum Takibi</h1>
-
-    <?php if ($isAdmin && !empty($missingStatusUsers)): ?>
-    <div class="bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800 rounded-lg p-3">
-        <h3 class="text-sm font-semibold mb-2">⚠️ Eksik Durum Uyarısı</h3>
-        <p class="text-xs mb-2">Aşağıdaki kullanıcılar için mevcut ve gelecek hafta (Pzt-Cum) için durum girilmemiş. Tarihe tıklayarak doğrudan durum girebilirsiniz:</p>
-        <ul class="text-xs space-y-1.5">
-            <?php foreach ($missingStatusUsers as $mu):
-                $muId = $mu['user']['id'];
-                $muName = $mu['user']['name'];
-            ?>
-            <li class="flex flex-wrap items-center gap-1.5">
-                <span class="font-medium"><?php echo escapeHtml($muName); ?>:</span>
-                <?php foreach ($mu['missing_dates'] as $d): ?>
-                <a href="<?php echo escapeHtml(APP_URL . 'pages/status.php?userId=' . $muId . '&date=' . $d . '&month=' . substr($d, 0, 7)); ?>#statusForm"
-                   title="<?php echo escapeHtml($muName . ' — ' . formatDateShort($d) . ' durumu gir'); ?>"
-                   class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 font-medium hover:bg-amber-200 dark:hover:bg-amber-800/60">
-                    + <?php echo date('d.m', strtotime($d)); ?>
-                </a>
-                <?php endforeach; ?>
-            </li>
-            <?php endforeach; ?>
-        </ul>
-    </div>
-    <?php endif; ?>
-
-    <?php if (!$isAdmin && !empty($personalMissingDates)): ?>
-    <div class="bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800 rounded-lg p-3">
-        <h3 class="text-sm font-semibold mb-2">⚠️ Eksik Durum Uyarısı</h3>
-        <p class="text-xs mb-2">Mevcut ve gelecek hafta (Pzt-Cum) için durum girmediğiniz günler. Tarihe tıklayarak doğrudan durum girebilirsiniz:</p>
-        <div class="flex flex-wrap gap-1.5 text-xs">
-            <?php foreach ($personalMissingDates as $d): ?>
-            <a href="<?php echo escapeHtml(APP_URL . 'pages/status.php?date=' . $d . '&month=' . substr($d, 0, 7)); ?>#statusForm"
-               title="<?php echo escapeHtml(formatDateShort($d) . ' durumu gir'); ?>"
-               class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 font-medium hover:bg-amber-200 dark:hover:bg-amber-800/60">
-                + <?php echo date('d.m', strtotime($d)); ?>
-            </a>
-            <?php endforeach; ?>
-        </div>
-    </div>
-    <?php endif; ?>
-
-    <?php if ($missingToday): ?>
-    <div class="bg-red-50 text-red-800 border border-red-200 dark:bg-red-950/30 dark:text-red-300 dark:border-red-800 rounded-lg p-3">
-        <p class="text-sm font-medium">⚠️ <strong><?php echo escapeHtml($currentUser['name']); ?></strong>, bugünün durumunu girmediniz!</p>
-        <p class="text-xs mt-1 opacity-90">Lütfen durumunuzu girmeyi unutmayın.</p>
-    </div>
-    <?php endif; ?>
-
-    <?php if ($isAdmin): ?>
-    <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-2">
-        <label class="block text-xs font-medium mb-1">Kullanıcı</label>
-        <form method="GET" class="flex items-end gap-2">
-            <select name="userId" onchange="this.form.submit()" class="w-full px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700">
+<div class="flex flex-col gap-2 lg:h-[calc(100vh-3rem)] lg:min-h-0">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 class="text-xl font-bold">Durum Takibi</h1>
+        <span class="text-xs text-gray-500"><?php echo escapeHtml($label ?? $currentUser['name']); ?></span>
+        <?php if ($isAdmin): ?>
+        <form method="GET" class="flex items-center gap-1 ml-auto">
+            <select name="userId" onchange="this.form.submit()" class="px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700">
                 <option value="">Kendim (<?php echo escapeHtml($currentUser['name']); ?>)</option>
                 <?php foreach ($users as $u): if ($u['id'] === $currentUser['id']) continue; ?>
                 <option value="<?php echo $u['id']; ?>" <?php echo $targetUserId === $u['id'] ? 'selected' : ''; ?>><?php echo escapeHtml($u['name']); ?></option>
@@ -203,118 +164,116 @@ $currentPath = 'pages/status.php';
             </select>
             <input type="hidden" name="date" value="<?php echo escapeHtml($selectedDate); ?>">
         </form>
+        <?php endif; ?>
     </div>
+
+    <?php if ($missingToday || !empty($personalMissingDates)): ?>
+    <?php
+        $missingChips = '';
+        foreach ($personalMissingDates as $d) { $missingChips .= date('d.m', strtotime($d)) . ' '; }
+    ?>
+    <p class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/30 dark:text-amber-200 truncate"
+       title="<?php echo escapeHtml(trim($missingChips)); ?>">
+        ⚠️ <?php if ($missingToday): ?>Bugünün durumu eksik· <?php endif; ?><?php if (!empty($personalMissingDates)): ?>Son 7 günde <?php echo count($personalMissingDates); ?> eksik gün: <?php echo escapeHtml(trim($missingChips)); ?><?php endif; ?>
+    </p>
     <?php endif; ?>
 
-    <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3">
-        <div class="flex items-center justify-between mb-2">
-            <h2 class="text-xs font-semibold">Durum Girişi — <?php
-                $filtered = array_filter($users, function($u) use ($targetUserId) { return $u['id'] === $targetUserId; });
-                $filtered = array_values($filtered);
-                $label = $targetUserId ? (isset($filtered[0]) ? $filtered[0]['name'] : '') : $currentUser['name'];
-if (empty($label) && !$targetUserId) $label = $currentUser['name'];
-                echo escapeHtml($label);
-            ?></h2>
-            <label class="flex items-center gap-1 text-xs text-gray-500 cursor-pointer">
-                <input type="checkbox" id="rangeMode" class="rounded" <?php echo isset($_GET['range']) ? 'checked' : ''; ?>> Aralık
-            </label>
-        </div>
-
+    <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-2 shrink-0">
         <form method="POST" id="statusForm">
             <input type="hidden" name="action" value="set_status">
             <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+            <input type="hidden" name="type" id="draftType" value="">
+            <input type="hidden" name="secondary_type" id="draftSecondary" value="">
+            <input type="hidden" name="leave_type" id="draftLeave" value="">
             <?php if ($isAdmin && $targetUserId): ?><input type="hidden" name="user_id" value="<?php echo escapeHtml($targetUserId); ?>"><?php endif; ?>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
                 <div>
-                    <label class="block text-xs text-gray-500 mb-0.5">Tarih</label>
-                    <input type="date" name="date" value="<?php echo escapeHtml($selectedDate); ?>" id="selectedDate"
-                           class="w-full px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700"
-                           max="<?php echo isset($_GET['range']) ? (isset($_GET['range_end']) ? $_GET['range_end'] : $selectedDate) : ''; ?>">
-                </div>
-                <div id="rangeEndDiv" class="hidden">
-                    <label class="block text-xs text-gray-500 mb-0.5">Bitiş</label>
-                    <input type="date" name="range_end" id="rangeEnd" value="<?php echo isset($_GET['range_end']) ? escapeHtml($_GET['range_end']) : $selectedDate; ?>"
-                           min="<?php echo $selectedDate; ?>"
+                    <label class="block text-[11px] text-gray-500">Başlangıç</label>
+                    <input type="date" name="date" id="selectedDate" value="<?php echo escapeHtml($selectedDate); ?>"
                            class="w-full px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700">
                 </div>
+                <div>
+                    <label class="block text-[11px] text-gray-500">Bitiş</label>
+                    <input type="date" name="range_end" id="rangeEnd" value="<?php echo isset($_GET['range_end']) ? escapeHtml($_GET['range_end']) : $selectedDate; ?>"
+                           class="w-full px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-gray-500">2. giriş</label>
+                    <select id="secondarySelect" class="w-full px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700">
+                        <option value="">Yok</option>
+                        <option value="OFFICE">🏢 Ofiste</option>
+                        <option value="REMOTE">🏠 Remote</option>
+                        <option value="LEAVE">🌴 İzinli</option>
+                        <option value="SICK">🤒 Hasta</option>
+                    </select>
+                </div>
+                <div id="leaveTypeWrap">
+                    <label class="block text-[11px] text-gray-500">İzin türü</label>
+                    <select id="draftLeaveSelect" class="w-full px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700">
+                        <option value="">Belirtilmedi</option>
+                        <?php foreach (getLeaveTypeLabels() as $lk => $lv): ?>
+                        <option value="<?php echo escapeHtml($lk); ?>"><?php echo escapeHtml($lv); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
             </div>
 
-            <?php
-            $statusHere = isset($statusMap[$selectedDate]) ? $statusMap[$selectedDate] : null;
-            $statusHereRow = isset($statusRowMap[$selectedDate]) ? $statusRowMap[$selectedDate] : $status;
-            $statusDisplay = getDailyStatusDisplay($statusHereRow ? $statusHereRow : '');
-            if ($statusHere && $selectedDate !== date('Y-m-d')): ?>
-            <div class="mb-2 text-xs text-gray-500">
-                Mevcut: <span class="font-medium px-1.5 py-0.5 rounded-full <?php echo getStatusColorClass($statusHere); ?>">
-                    <?php echo escapeHtml($statusDisplay['emoji']); ?> <?php echo escapeHtml($statusDisplay['label']); ?>
-                </span>
-            </div>
-            <?php endif; ?>
-
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="flex flex-wrap items-center gap-1.5 mt-2">
                 <?php
-                $options = array(
-                    STATUS_OFFICE => array('label' => '🏢 Ofiste', 'color' => 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/20'),
-                    STATUS_REMOTE => array('label' => '🏠 Remote', 'color' => 'border-blue-500 bg-blue-50 dark:bg-blue-950/20'),
-                    STATUS_LEAVE  => array('label' => '🌴 İzinli', 'color' => 'border-amber-500 bg-amber-50 dark:bg-amber-950/20'),
-                    STATUS_SICK   => array('label' => '🤒 Hasta', 'color' => 'border-red-500 bg-red-50 dark:bg-red-950/20'),
-                    ''            => array('label' => '❌ Boş', 'color' => 'border-gray-300 dark:border-gray-700'),
+                $pillOptions = array(
+                    STATUS_OFFICE => array('label' => '🏢 Ofiste', 'data' => 'status-pill'),
+                    STATUS_REMOTE => array('label' => '🏠 Remote', 'data' => 'status-pill'),
+                    STATUS_LEAVE  => array('label' => '🌴 İzinli', 'data' => 'status-pill'),
+                    STATUS_SICK   => array('label' => '🤒 Hasta', 'data' => 'status-pill'),
+                    ''            => array('label' => '❌ Boş', 'data' => 'status-pill'),
                 );
-                foreach ($options as $type => $opt):
-                    $active = ($statusHere === $type) ? 'border-2 scale-105 shadow-md' : 'border-gray-300 dark:border-gray-600 hover:border-gray-400';
+                foreach ($pillOptions as $ptype => $popt):
                 ?>
-                <button type="button" onclick="setStatus('<?php echo $type; ?>')"
-                        oncontextmenu="return openStatusContextMenu(event, '<?php echo $type; ?>', document.getElementById('selectedDate').value, true)"
-                        class="p-2 rounded-lg border-2 text-center transition-all <?php echo $opt['color'] . ' ' . $active; ?>">
-                    <div class="text-xs"><?php echo $opt['label']; ?></div>
-                </button>
+                <button type="button" class="draft-pill px-2.5 py-1.5 text-xs rounded-full border transition-all"
+                        data-type="<?php echo escapeHtml($ptype); ?>"
+                        oncontextmenu="return openStatusContextMenu(event, '<?php echo $ptype; ?>', document.getElementById('selectedDate').value, true)"
+                        title="Sol tık: seç · Sağ tık: 2. giriş / izin türü"><?php echo $popt['label']; ?></button>
                 <?php endforeach; ?>
+                <span id="rangeSummary" class="text-[11px] text-gray-500 ml-1"></span>
             </div>
 
-            <div class="mt-2">
-                <label class="block text-xs text-gray-500 mb-0.5">Not</label>
-                <input type="text" name="note" id="statusNote"
-                       value="<?php echo $status ? escapeHtml($status['note']) : ''; ?>"
-                       class="w-full px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700"
-                       placeholder="Not ekle...">
+            <div class="flex flex-wrap items-center gap-2 mt-2">
+                <input type="text" name="note" id="statusNote" value="<?php echo $status ? escapeHtml($status['note']) : ''; ?>"
+                       class="flex-1 min-w-[140px] px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700"
+                       placeholder="Not (isteğe bağlı)...">
+                <label class="inline-flex items-center gap-1 text-[11px] text-gray-500 cursor-pointer whitespace-nowrap">
+                    <input type="checkbox" name="allow_non_workday" id="allowNonWorkday" value="1" class="rounded border-gray-300 dark:border-gray-600">
+                    Hafta sonu/tatile izin ver
+                </label>
+                <button type="submit" id="saveStatusBtn" class="px-3 py-1.5 text-xs font-semibold rounded bg-blue-600 text-white hover:bg-blue-700">Kaydet</button>
             </div>
-
-            <p class="mt-2 text-[11px] text-gray-400">İpucu: Hücrelere veya durum butonlarına sağ tıklayarak 2. giriş ve izin türü ekleyebilirsiniz.</p>
-
-            <label class="mt-2 inline-flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
-                <input type="checkbox" name="allow_non_workday" id="allowNonWorkday" value="1" class="mt-0.5 rounded border-gray-300 dark:border-gray-600">
-                <span>
-                    Hafta sonu / resmi tatile izin ver
-                    <span class="block text-[11px] text-gray-400 mt-0.5">Varsayılan kapalı. Sadece gerekliyse işaretleyin.</span>
-                </span>
-            </label>
-
-            <div id="rangeDisplay" class="hidden mt-1 text-xs text-gray-500"></div>
+            <p class="mt-1 text-[10px] text-gray-400">Takvimde basılı tutup sürükleyerek aralık seçin; değişiklikler yalnızca **Kaydet** ile kesinleşir.</p>
         </form>
     </div>
 
-    <!-- Calendar -->
     <div id="statusContextMenu" class="hidden fixed z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl p-3 text-xs w-[240px]">
         <div id="statusContextTitle" class="font-semibold text-gray-700 dark:text-gray-200 mb-2">Durum seçenekleri</div>
         <div id="statusContextBody" class="space-y-1"></div>
     </div>
 
-    <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3">
-        <div class="flex items-center justify-between mb-1">
-            <h2 class="text-xs font-semibold">Takvim — <?php echo escapeHtml($label); ?></h2>
-            <div class="flex gap-1">
+    <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-2 flex flex-col flex-1 min-h-0">
+        <div class="flex items-center justify-between mb-1 shrink-0">
+            <h2 class="text-xs font-semibold">Takvim <span class="font-normal text-gray-400">(aralık seçmek için basılı tutup sürükleyin)</span></h2>
+            <div class="flex items-center gap-1">
                 <button onclick="window.location.href='<?php echo APP_URL; ?>pages/status.php?month=<?php echo date('Y-m', strtotime($currentMonth . ' -1 month')); ?><?php echo $targetUserId ? '&userId=' . $targetUserId : ''; ?>'" class="px-2 py-0.5 text-[11px] border border-gray-300 dark:border-gray-600 rounded hover:bg-gray-100 dark:hover:bg-gray-700">←</button>
                 <span class="px-2 py-0.5 text-[11px] font-medium"><?php echo escapeHtml($monthLabel); ?></span>
                 <button onclick="window.location.href='<?php echo APP_URL; ?>pages/status.php?month=<?php echo date('Y-m', strtotime($currentMonth . ' +1 month')); ?><?php echo $targetUserId ? '&userId=' . $targetUserId : ''; ?>'" class="px-2 py-0.5 text-[11px] border border-gray-300 dark:border-gray-600 rounded hover:bg-gray-100 dark:hover:bg-gray-700">→</button>
             </div>
         </div>
 
-        <div class="grid grid-cols-7 gap-[1px]">
+        <div class="grid grid-cols-7 gap-[1px] shrink-0">
             <?php foreach (array('Pzt','Sal','Çar','Per','Cum','Cmt','Paz') as $d): ?>
-            <div class="text-center text-[10px] font-medium text-gray-500 dark:text-gray-400 py-1"><?php echo $d; ?></div>
+            <div class="text-center text-[10px] font-medium text-gray-500 dark:text-gray-400 py-0.5"><?php echo $d; ?></div>
             <?php endforeach; ?>
+        </div>
 
+        <div id="statusCalendar" class="grid grid-cols-7 gap-[1px] flex-1 min-h-0 select-none" style="touch-action:none; grid-auto-rows:minmax(0,1fr);">
             <?php for ($i = 0; $i < $firstDay; $i++): ?>
             <div></div>
             <?php endfor; ?>
@@ -322,7 +281,6 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
             <?php for ($day = 1; $day <= $daysInMonth; $day++):
                 $dateStr = sprintf('%s-%02d-%02d', $year, $month, $day);
                 $isToday = $dateStr === date('Y-m-d');
-                $isSelected = $dateStr === $selectedDate;
                 $status = isset($statusMap[$dateStr]) ? $statusMap[$dateStr] : null;
                 $cellRow = isset($statusRowMap[$dateStr]) ? $statusRowMap[$dateStr] : null;
                 $cellDisplay = getDailyStatusDisplay($cellRow ? $cellRow : '');
@@ -331,8 +289,6 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
                 $holiday = isset($holidayMap[$dateStr]) ? $holidayMap[$dateStr] : null;
                 $isHalfDay = $holiday && !empty($holiday['is_half_day']);
                 $holidayName = $holiday ? $holiday['name'] : '';
-
-                // Boyama onceligi: tatil > hafta sonu > durum rengi
                 if ($holiday) {
                     $paint = $isHalfDay
                         ? 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-700'
@@ -342,31 +298,24 @@ if (empty($label) && !$targetUserId) $label = $currentUser['name'];
                 } elseif ($status) {
                     $paint = getStatusColorClass($status);
                 } else {
-                    $paint = 'border-gray-300 dark:border-gray-600 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700';
+                    $paint = 'border-gray-300 dark:border-gray-600 text-gray-500';
                 }
             ?>
-            <button type="button" onclick="setDateAndCycle('<?php echo $dateStr; ?>', '<?php echo escapeHtml($status ? $status : ''); ?>')"
-                    oncontextmenu="return openStatusContextMenu(event, '<?php echo escapeHtml($status ? $status : ''); ?>', '<?php echo $dateStr; ?>')"
-                    data-status="<?php echo escapeHtml($status ? $status : ''); ?>"
-                    data-secondary="<?php echo escapeHtml($cellDisplay['secondary_type']); ?>"
-                    data-leave-type="<?php echo escapeHtml($cellDisplay['leave_type']); ?>"
-                    title="<?php echo escapeHtml(($holidayName !== '' ? $holidayName . ($isHalfDay ? ' (yarım gün)' : '') : ($isWeekend ? 'Hafta sonu' : '')) . ($status ? ' · ' . $cellDisplay['label'] : '')); ?>"
-                    class="text-center text-[10px] border transition-all py-1 rounded-sm <?php
-                        echo $paint;
-                        if ($isSelected) echo ' ring-1 ring-blue-500 border-blue-500';
-                        elseif ($isToday) echo ' ring-1 ring-blue-400';
-                    ?>">
+            <div class="cal-cell text-center text-[10px] border py-0.5 px-0.5 rounded-sm overflow-hidden <?php echo $paint; ?><?php echo $isToday ? ' ring-1 ring-blue-400' : ''; ?>"
+                 data-date="<?php echo $dateStr; ?>"
+                 title="<?php echo escapeHtml(($holidayName !== '' ? $holidayName . ($isHalfDay ? ' (yarım gün)' : '') : ($isWeekend ? 'Hafta sonu' : '')) . ($status ? ' · ' . $cellDisplay['label'] : '')); ?>">
                 <div class="font-medium leading-tight"><?php echo $day; ?></div>
                 <?php if ($holiday && !$status): ?><div class="leading-tight"><?php echo $isHalfDay ? '🕐' : '🎉'; ?></div>
                 <?php elseif ($status): ?><div class="leading-tight"><?php echo escapeHtml($cellDisplay['emoji']); ?></div><?php endif; ?>
-            </button>
+            </div>
             <?php endfor; ?>
         </div>
 
-        <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[10px] text-gray-500 dark:text-gray-400">
+        <div class="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[10px] text-gray-500 dark:text-gray-400 shrink-0">
             <span>🏢 Ofiste</span><span>🏠 Remote</span><span>🌴 İzinli</span><span>🤒 Hasta</span>
             <span class="text-red-600 dark:text-red-400">🎉 Resmi tatil</span>
             <span class="text-orange-600 dark:text-orange-400">🕐 Yarım gün</span>
+            <span class="text-indigo-600 dark:text-indigo-400">▣ Seçili aralık</span>
             <span class="text-gray-500">Hafta sonu</span>
         </div>
     </div>
@@ -384,83 +333,187 @@ const LEAVE_TYPE_LABELS = <?php echo json_encode(getLeaveTypeLabels(), JSON_UNES
 const STATUS_ROWS = <?php echo json_encode($statusJsData, JSON_UNESCAPED_UNICODE); ?>;
 const CSRF_TOKEN = '<?php echo $csrfToken; ?>';
 const FORM_USER_ID = '<?php echo $isAdmin && $targetUserId ? escapeHtml($targetUserId) : ''; ?>';
+const STORAGE_KEY = 'statusDraft:' + (FORM_USER_ID || '<?php echo escapeHtml($effectiveUserId); ?>');
+const HAS_GET_DATE = <?php echo isset($_GET['date']) ? 'true' : 'false'; ?>;
 
-document.getElementById('rangeMode').addEventListener('change', function() {
-    const endDiv = document.getElementById('rangeEndDiv');
-    const display = document.getElementById('rangeDisplay');
-    if (this.checked) {
-        endDiv.classList.remove('hidden');
+const draft = { type: '', secondary_type: '', leave_type: '' };
+
+function parseDate(v) { const p = (v || '').split('-'); return (p.length === 3) ? new Date(+p[0], +p[1] - 1, +p[2]) : null; }
+function fmtDate(d) {
+    const pad = function(n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+function getRange() {
+    let a = parseDate(document.getElementById('selectedDate').value);
+    let b = parseDate(document.getElementById('rangeEnd').value);
+    if (!a) return null;
+    if (!b) b = a;
+    return a <= b ? { start: a, end: b } : { start: b, end: a };
+}
+function countWorkdays(range) {
+    let n = 0;
+    for (let d = new Date(range.start); d <= range.end; d.setDate(d.getDate() + 1)) {
+        const dow = d.getDay();
+        if (dow !== 0 && dow !== 6) n++;
+    }
+    return n;
+}
+function fmtTR(d) { return d.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' }); }
+
+function persistDraft() {
+    try {
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+            start: document.getElementById('selectedDate').value,
+            end: document.getElementById('rangeEnd').value,
+            type: draft.type, secondary_type: draft.secondary_type, leave_type: draft.leave_type,
+            note: document.getElementById('statusNote').value,
+            allow: document.getElementById('allowNonWorkday').checked
+        }));
+    } catch (e) { /* yok say */ }
+}
+
+function paintRange() {
+    const range = getRange();
+    document.querySelectorAll('.cal-cell').forEach(function(cell) {
+        cell.classList.remove('ring-2', 'ring-indigo-500', 'z-10', 'relative', 'font-semibold');
+        if (!range) return;
+        const d = parseDate(cell.getAttribute('data-date'));
+        if (!d) return;
+        if (d >= range.start && d <= range.end) {
+            cell.classList.add('ring-2', 'ring-indigo-500', 'relative', 'z-10');
+            if (d.getTime() === range.start.getTime() || d.getTime() === range.end.getTime()) {
+                cell.classList.add('font-semibold');
+            }
+        }
+    });
+    const summary = document.getElementById('rangeSummary');
+    const saveBtn = document.getElementById('saveStatusBtn');
+    if (!range) { summary.textContent = ''; return; }
+    const total = Math.round((range.end - range.start) / 86400000) + 1;
+    const work = countWorkdays(range);
+    const parts = [fmtTR(range.start) + ' – ' + fmtTR(range.end), total + ' gün', work + ' iş günü'];
+    if (draft.type) {
+        let label = STATUS_LABELS[draft.type] || draft.type;
+        if (draft.secondary_type) label += ' + ' + (STATUS_LABELS[draft.secondary_type] || draft.secondary_type);
+        if (draft.leave_type && (draft.type === 'LEAVE' || draft.secondary_type === 'LEAVE')) {
+            label += ' (' + (LEAVE_TYPE_LABELS[draft.leave_type] || draft.leave_type) + ')';
+        }
+        parts.push(label);
     } else {
-        endDiv.classList.add('hidden');
-        display.classList.add('hidden');
+        parts.push('Boş (silinecek)');
+    }
+    summary.textContent = parts.join(' · ');
+    saveBtn.textContent = draft.type === '' ? ('Kaydet · Sil (' + total + ' gün)') : ('Kaydet (' + total + ' gün)');
+}
+
+function syncDraftUI() {
+    document.getElementById('draftType').value = draft.type;
+    document.getElementById('draftSecondary').value = draft.secondary_type;
+    document.getElementById('draftLeave').value = draft.leave_type;
+    document.getElementById('secondarySelect').value = draft.secondary_type;
+    document.getElementById('draftLeaveSelect').value = draft.leave_type;
+    const showLeave = (draft.type === 'LEAVE' || draft.secondary_type === 'LEAVE');
+    document.getElementById('leaveTypeWrap').style.opacity = showLeave ? '1' : '0.45';
+    document.querySelectorAll('.draft-pill').forEach(function(btn) {
+        const active = btn.getAttribute('data-type') === draft.type;
+        btn.classList.toggle('border-blue-600', active);
+        btn.classList.toggle('bg-blue-600', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('shadow-md', active);
+        btn.classList.toggle('border-gray-300', !active);
+    });
+    paintRange();
+    persistDraft();
+}
+
+function selectStatus(type) {
+    draft.type = type || '';
+    if (draft.secondary_type === draft.type) draft.secondary_type = '';
+    if (draft.type !== 'LEAVE' && draft.secondary_type !== 'LEAVE') draft.leave_type = '';
+    syncDraftUI();
+}
+
+document.querySelectorAll('.draft-pill').forEach(function(btn) {
+    btn.addEventListener('click', function() { selectStatus(btn.getAttribute('data-type')); });
+});
+document.getElementById('secondarySelect').addEventListener('change', function() {
+    draft.secondary_type = this.value;
+    if (draft.secondary_type === draft.type) draft.secondary_type = '';
+    if (draft.type !== 'LEAVE' && draft.secondary_type !== 'LEAVE') draft.leave_type = '';
+    syncDraftUI();
+});
+document.getElementById('draftLeaveSelect').addEventListener('change', function() {
+    draft.leave_type = this.value;
+    syncDraftUI();
+});
+document.getElementById('statusNote').addEventListener('input', persistDraft);
+document.getElementById('allowNonWorkday').addEventListener('change', persistDraft);
+
+// Tarih alanları -> anlik isaretleme
+['selectedDate', 'rangeEnd'].forEach(function(id) {
+    document.getElementById(id).addEventListener('input', function() {
+        const otherId = id === 'selectedDate' ? 'rangeEnd' : 'selectedDate';
+        const other = document.getElementById(otherId);
+        if (!other.value && this.value) other.value = this.value;
+        const r = getRange();
+        if (r) {
+            document.getElementById('selectedDate').value = fmtDate(r.start);
+            document.getElementById('rangeEnd').value = fmtDate(r.end);
+        }
+        paintRange(); persistDraft();
+    });
+});
+
+// Takvimde basili tutup surukleyerek aralik secimi
+let dragStart = null, dragging = false;
+const cal = document.getElementById('statusCalendar');
+cal.addEventListener('pointerdown', function(e) {
+    const cell = e.target.closest('.cal-cell');
+    if (!cell) return;
+    e.preventDefault();
+    dragStart = cell.getAttribute('data-date');
+    dragging = true;
+    document.getElementById('selectedDate').value = dragStart;
+    document.getElementById('rangeEnd').value = dragStart;
+    paintRange();
+});
+cal.addEventListener('pointerover', function(e) {
+    if (!dragging || !dragStart) return;
+    const cell = e.target.closest('.cal-cell');
+    if (!cell) return;
+    const cur = cell.getAttribute('data-date');
+    if (cur === document.getElementById('rangeEnd').value) return;
+    const a = parseDate(dragStart), b = parseDate(cur);
+    if (!a || !b) return;
+    const lo = a <= b ? a : b, hi = a <= b ? b : a;
+    document.getElementById('selectedDate').value = fmtDate(lo);
+    document.getElementById('rangeEnd').value = fmtDate(hi);
+    paintRange();
+});
+document.addEventListener('pointerup', function() {
+    if (!dragging) return;
+    dragging = false; dragStart = null;
+    paintRange(); persistDraft();
+});
+
+// Kaydet: Bos secilirse onay al
+document.getElementById('statusForm').addEventListener('submit', function(e) {
+    syncDraftUI();
+    if (draft.type === '') {
+        const r = getRange();
+        const total = r ? (Math.round((r.end - r.start) / 86400000) + 1) : 1;
+        if (!confirm('Seçili aralıktaki (' + total + ' gün) durum kayıtları silinecek. Emin misiniz?')) {
+            e.preventDefault();
+            return;
+        }
+        const hidden = document.createElement('input');
+        hidden.type = 'hidden'; hidden.name = 'delete_if_empty'; hidden.value = '1';
+        this.appendChild(hidden);
     }
 });
 
-function getStatusRow(dateStr) {
-    return STATUS_ROWS[dateStr] || { type: '', secondary_type: '', leave_type: '', note: '' };
-}
-
-function makeHidden(name, value) {
-    const input = document.createElement('input');
-    input.type = 'hidden';
-    input.name = name;
-    input.value = value == null ? '' : value;
-    return input;
-}
-
-function submitStatus(dateStr, type, secondaryType, leaveType, note, allowNonWorkday, deleteIfEmpty) {
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.appendChild(makeHidden('action', 'set_status'));
-    form.appendChild(makeHidden('csrf_token', CSRF_TOKEN));
-    form.appendChild(makeHidden('date', dateStr));
-    if (FORM_USER_ID) form.appendChild(makeHidden('user_id', FORM_USER_ID));
-    form.appendChild(makeHidden('type', type || ''));
-    form.appendChild(makeHidden('secondary_type', secondaryType || ''));
-    form.appendChild(makeHidden('leave_type', leaveType || ''));
-    form.appendChild(makeHidden('note', note || ''));
-    if (allowNonWorkday) form.appendChild(makeHidden('allow_non_workday', '1'));
-    if (deleteIfEmpty) form.appendChild(makeHidden('delete_if_empty', '1'));
-    document.body.appendChild(form);
-    form.submit();
-}
-
-function setStatus(type) {
-    const dateStr = document.getElementById('selectedDate').value;
-    const row = getStatusRow(dateStr);
-    const noteEl = document.getElementById('statusNote');
-    const note = (dateStr === '<?php echo $selectedDate; ?>' && noteEl) ? noteEl.value : row.note;
-    const secondary = (type === '' || row.secondary_type === type) ? '' : row.secondary_type;
-    const leave = (secondary === 'LEAVE' || type === 'LEAVE') ? row.leave_type : '';
-    const allowEl = document.getElementById('allowNonWorkday');
-    submitStatus(dateStr, type, secondary, leave, note, allowEl ? allowEl.checked : false, type === '');
-}
-
-function setDateAndCycle(dateStr, currentStatus) {
-    document.getElementById('selectedDate').value = dateStr;
-    const order = ['OFFICE', 'REMOTE', 'LEAVE', 'SICK'];
-    const currentIdx = order.indexOf(currentStatus || '');
-    if (currentIdx === -1) {
-        setStatus('OFFICE');
-    } else if (currentIdx === order.length - 1) {
-        if (confirm('Bu durumu silmek istediğinize emin misiniz?')) {
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.appendChild(makeHidden('action', 'delete_status'));
-            form.appendChild(makeHidden('csrf_token', CSRF_TOKEN));
-            form.appendChild(makeHidden('date', dateStr));
-            if (FORM_USER_ID) form.appendChild(makeHidden('user_id', FORM_USER_ID));
-            document.body.appendChild(form);
-            form.submit();
-        }
-    } else {
-        setStatus(order[currentIdx + 1]);
-    }
-}
-
-let ctxDate = '';
+// Sag tik menusu: yalnizca hazirlik durumunu gunceller, POST atilmaz
 let ctxPrimary = '';
-let ctxFromForm = false;
 
 function closeStatusContextMenu() {
     const menu = document.getElementById('statusContextMenu');
@@ -469,52 +522,41 @@ function closeStatusContextMenu() {
 
 function openStatusContextMenu(e, currentType, dateStr, fromForm) {
     e.preventDefault();
-    ctxDate = dateStr || document.getElementById('selectedDate').value;
-    ctxFromForm = !!fromForm;
-    document.getElementById('selectedDate').value = ctxDate;
-
-    const row = getStatusRow(ctxDate);
-    ctxPrimary = currentType || row.type || 'OFFICE';
-    const currentSecondary = row.secondary_type || '';
-    const currentLeave = row.leave_type || '';
+    selectStatus(currentType || '');
+    ctxPrimary = currentType || '';
 
     const menu = document.getElementById('statusContextMenu');
     const body = document.getElementById('statusContextBody');
     const title = document.getElementById('statusContextTitle');
-    title.textContent = ctxDate + ' · ' + (STATUS_LABELS[ctxPrimary] || ctxPrimary);
+    title.textContent = (STATUS_LABELS[ctxPrimary] || ctxPrimary || 'Boş') + ' · 2. giriş düzenle';
 
-    let html = '<div class="font-semibold text-gray-700 dark:text-gray-200 mb-1">2. giriş ekle / düzenle</div>';
-    html += '<div class="flex flex-wrap gap-1 mb-2">';
+    let html = '<div class="flex flex-wrap gap-1 mb-2">';
     ['', 'OFFICE', 'REMOTE', 'LEAVE', 'SICK'].forEach(function(sec) {
         if (sec === ctxPrimary) return;
-        const active = (currentSecondary === sec) ? 'bg-violet-600 text-white border-violet-600' : 'border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700';
+        const active = (draft.secondary_type === sec) ? 'bg-violet-600 text-white border-violet-600' : 'border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700';
         html += '<button type="button" data-sec="' + sec + '" class="sec-btn px-2 py-1 rounded border text-xs ' + active + '" onclick="chooseSecondary(\'' + sec + '\')">' + (STATUS_LABELS[sec] || 'Yok') + '</button>';
     });
     html += '</div>';
 
-    html += '<div id="leaveTypeRow" class="' + ((currentSecondary === 'LEAVE' || ctxPrimary === 'LEAVE') ? '' : 'hidden') + ' mb-2">';
+    html += '<div id="leaveTypeRow" class="' + ((draft.secondary_type === 'LEAVE' || ctxPrimary === 'LEAVE') ? '' : 'hidden') + ' mb-2">';
     html += '<label class="block text-[11px] text-gray-500 mb-1">İzin türü</label>';
     html += '<select id="ctxLeaveType" class="w-full px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700">';
     html += '<option value="">Belirtilmedi</option>';
     Object.keys(LEAVE_TYPE_LABELS).forEach(function(key) {
-        html += '<option value="' + key + '"' + (currentLeave === key ? ' selected' : '') + '>' + LEAVE_TYPE_LABELS[key] + '</option>';
+        html += '<option value="' + key + '"' + (draft.leave_type === key ? ' selected' : '') + '>' + LEAVE_TYPE_LABELS[key] + '</option>';
     });
     html += '</select></div>';
 
-    html += '<label class="flex items-center gap-1.5 text-[11px] text-gray-500 mb-2 cursor-pointer">';
-    html += '<input type="checkbox" id="ctxAllowNonWorkday" class="rounded"> Hafta sonu / tatil gününe izin ver';
-    html += '</label>';
-
     html += '<div class="flex gap-1">';
-    html += '<button type="button" class="flex-1 px-2 py-1 rounded bg-blue-600 text-white hover:bg-blue-700" onclick="saveStatusContext()">Kaydet</button>';
+    html += '<button type="button" class="flex-1 px-2 py-1 rounded bg-blue-600 text-white hover:bg-blue-700" onclick="saveStatusContext()">Uygula</button>';
     html += '<button type="button" class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700" onclick="closeStatusContextMenu()">Kapat</button>';
     html += '</div>';
 
     body.innerHTML = html;
     menu.classList.remove('hidden');
     menu.style.left = Math.min(e.clientX, window.innerWidth - 260) + 'px';
-    menu.style.top = Math.min(e.clientY, window.innerHeight - 300) + 'px';
-    menu._secondary = currentSecondary;
+    menu.style.top = Math.min(e.clientY, window.innerHeight - 260) + 'px';
+    menu._secondary = draft.secondary_type;
     return false;
 }
 
@@ -532,13 +574,12 @@ function chooseSecondary(sec) {
 
 function saveStatusContext() {
     const menu = document.getElementById('statusContextMenu');
-    const secondary = menu._secondary || '';
     const leaveSel = document.getElementById('ctxLeaveType');
-    const allowEl = document.getElementById('ctxAllowNonWorkday');
-    const noteEl = document.getElementById('statusNote');
-    const note = (ctxFromForm && noteEl) ? noteEl.value : getStatusRow(ctxDate).note;
+    draft.secondary_type = menu._secondary || '';
+    draft.leave_type = leaveSel ? leaveSel.value : '';
+    if (draft.type !== 'LEAVE' && draft.secondary_type !== 'LEAVE') draft.leave_type = '';
     closeStatusContextMenu();
-    submitStatus(ctxDate, ctxPrimary, secondary, leaveSel ? leaveSel.value : '', note, allowEl ? allowEl.checked : false, false);
+    syncDraftUI();
 }
 
 document.addEventListener('click', function(e) {
@@ -547,19 +588,36 @@ document.addEventListener('click', function(e) {
     if (!menu.contains(e.target)) closeStatusContextMenu();
 });
 
-document.getElementById('rangeEnd').addEventListener('change', function() {
-    const start = document.getElementById('selectedDate').value;
-    const end = this.value;
-    if (start && end) {
-        document.getElementById('rangeDisplay').innerHTML = start + ' — ' + end;
-        document.getElementById('rangeDisplay').classList.remove('hidden');
+// Baslangic durumu: URL'de tarih yoksa sessionStorage, yoksa secili gunun kaydi
+(function initDraft() {
+    let restored = false;
+    if (!HAS_GET_DATE) {
+        try {
+            const raw = sessionStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                const saved = JSON.parse(raw);
+                if (saved.start && saved.end) {
+                    document.getElementById('selectedDate').value = saved.start;
+                    document.getElementById('rangeEnd').value = saved.end;
+                    if (saved.note != null) document.getElementById('statusNote').value = saved.note;
+                    if (saved.allow != null) document.getElementById('allowNonWorkday').checked = !!saved.allow;
+                    draft.type = saved.type || '';
+                    draft.secondary_type = saved.secondary_type || '';
+                    draft.leave_type = saved.leave_type || '';
+                    restored = true;
+                }
+            }
+        } catch (e) { /* yok say */ }
     }
-});
-
-// Initialize
-if (document.getElementById('rangeMode').checked) {
-    document.getElementById('rangeEndDiv').classList.remove('hidden');
-}
+    if (!restored) {
+        const row = getStatusRow(document.getElementById('selectedDate').value);
+        draft.type = row.type || '';
+        draft.secondary_type = row.secondary_type || '';
+        draft.leave_type = row.leave_type || '';
+        document.getElementById('rangeEnd').value = document.getElementById('selectedDate').value;
+    }
+    syncDraftUI();
+})();
 </script>
 
 <?php include __DIR__ . '/../includes/footer.php'; ?>
