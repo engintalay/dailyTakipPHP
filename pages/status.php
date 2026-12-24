@@ -499,6 +499,17 @@ document.addEventListener('pointerup', function() {
 // Kaydet: Bos secilirse onay al
 document.getElementById('statusForm').addEventListener('submit', function(e) {
     syncDraftUI();
+    const allowEl2 = document.getElementById('allowNonWorkday');
+    const rangeNow = getRange();
+    if (rangeNow && !allowEl2.checked && countWorkdays(rangeNow) === 0) {
+        if (confirm('Seçili aralık yalnızca hafta sonu günleri içeriyor. Bu günlere de durum girilsin mi?')) {
+            allowEl2.checked = true;
+            persistDraft();
+        } else {
+            e.preventDefault();
+            return;
+        }
+    }
     if (draft.type === '') {
         const r = getRange();
         const total = r ? (Math.round((r.end - r.start) / 86400000) + 1) : 1;

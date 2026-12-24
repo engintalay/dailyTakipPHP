@@ -19,7 +19,7 @@ if (isLoggedIn()): ?>
 <?php $flash = getFlash(); if ($flash): ?>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    showToast('<?php echo escapeHtml($flash['message']); ?>', '<?php echo $flash['type']; ?>');
+    showToast(<?php echo json_encode($flash['message'], JSON_UNESCAPED_UNICODE); ?>, <?php echo json_encode($flash['type']); ?>);
 });
 </script>
 <?php endif; ?>
