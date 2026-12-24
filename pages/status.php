@@ -301,12 +301,12 @@ $currentPath = 'pages/status.php';
                     $paint = 'border-gray-300 dark:border-gray-600 text-gray-500';
                 }
             ?>
-            <div class="cal-cell text-center text-[10px] border py-0.5 px-0.5 rounded-sm overflow-hidden <?php echo $paint; ?><?php echo $isToday ? ' ring-1 ring-blue-400' : ''; ?>"
+            <div class="cal-cell flex flex-col items-center justify-center text-center text-xs border py-0.5 px-0.5 rounded-sm overflow-hidden <?php echo $paint; ?><?php echo $isToday ? ' ring-1 ring-blue-400' : ''; ?>"
                  data-date="<?php echo $dateStr; ?>"
                  title="<?php echo escapeHtml(($holidayName !== '' ? $holidayName . ($isHalfDay ? ' (yarım gün)' : '') : ($isWeekend ? 'Hafta sonu' : '')) . ($status ? ' · ' . $cellDisplay['label'] : '')); ?>">
-                <div class="font-medium leading-tight"><?php echo $day; ?></div>
-                <?php if ($holiday && !$status): ?><div class="leading-tight"><?php echo $isHalfDay ? '🕐' : '🎉'; ?></div>
-                <?php elseif ($status): ?><div class="leading-tight"><?php echo escapeHtml($cellDisplay['emoji']); ?></div><?php endif; ?>
+                <div class="font-semibold leading-tight"><?php echo $day; ?></div>
+                <?php if ($holiday && !$status): ?><div class="text-xl leading-tight"><?php echo $isHalfDay ? '🕐' : '🎉'; ?></div>
+                <?php elseif ($status): ?><div class="text-xl leading-tight"><?php echo escapeHtml($cellDisplay['emoji']); ?></div><?php endif; ?>
             </div>
             <?php endfor; ?>
         </div>
